@@ -105,7 +105,7 @@ fun ChiediNome(titolo: Int, conferma: Int, iniziale: String, chiudi: () -> Unit,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { ok() },
             )
         },
-        confirmButton = { TextButton(::ok, enabled = valido) { Text(stringResource(conferma)) } },
+        confirmButton = { TextButton({ ok() }, enabled = valido) { Text(stringResource(conferma)) } },
         dismissButton = { TextButton(chiudi) { Text(stringResource(R.string.annulla)) } },
     )
 }

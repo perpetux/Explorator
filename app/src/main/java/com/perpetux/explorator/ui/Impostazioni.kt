@@ -67,12 +67,13 @@ private val conflitti = listOf(R.string.chiedi, R.string.tieni_entrambi, R.strin
 fun Impostazioni(m: Modello, largo: Boolean) {
     val c = LocalColori.current
     val aperta = m.sezione ?: if (largo) Sezione.ASPETTO else null
-    fun chiudi() { if (m.sezione != null && !largo) m.sezione = null else m.chiudiImpostazioni() }
-    BackHandler(onBack = ::chiudi)
+    // Una lambda, non un riferimento a funzione: Compose non si accorgerebbe che [largo] è cambiato.
+    val chiudi = { if (m.sezione != null && !largo) m.sezione = null else m.chiudiImpostazioni() }
+    BackHandler(onBack = chiudi)
     Surface(Modifier.fillMaxSize(), color = c.sfondo) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))) {
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Tasto(Icone.ind, stringResource(R.string.indietro), azione = ::chiudi)
+                Tasto(Icone.ind, stringResource(R.string.indietro), azione = chiudi)
                 Text(
                     stringResource(if (largo || aperta == null) R.string.impostazioni else aperta.titolo),
                     color = c.testo, fontFamily = Titoli, fontWeight = FontWeight(680), fontSize = 23.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
