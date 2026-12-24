@@ -246,6 +246,13 @@ foto('18-italiano')
 sh('input keyevent 4')
 foto('19-ordine-dall-alto')
 
+# Icona nella schermata iniziale e nell'elenco delle app, chiaro e scuro
+for tema in ('no', 'yes'):
+    sh(f'cmd uimode night {tema}; input keyevent 3')
+    time.sleep(2)
+    sh('input swipe 540 1900 540 500 300')
+    foto(f'20-icona-{tema}')
+
 log = adb('logcat', '-d', '-s', 'AndroidRuntime:E').decode('utf8', 'replace')
 crash = 'FATAL EXCEPTION' in log
 esiti.append(not crash)

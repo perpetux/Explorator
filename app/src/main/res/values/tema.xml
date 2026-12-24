@@ -1,6 +1,5 @@
 <resources>
     <color name="sfondo">#FBF6F4</color>
-    <color name="icona_sfondo">#FFAB7A</color>
     <style name="Tema" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/sfondo</item>
     </style>

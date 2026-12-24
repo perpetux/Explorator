@@ -1,7 +1,14 @@
-<!-- Finestra a due battenti: uno chiuso, uno aperto. -->
+<!-- Una cartella da cui due occhi guardano fuori. Nessun fondo: la forma dell'icona è la cartella. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#3A1800" android:pathData="M32 34h20v40h-20a3 3 0 0 1 -3 -3v-34a3 3 0 0 1 3 -3z" />
-    <path android:fillColor="#3A1800" android:fillType="evenOdd"
-        android:pathData="M56 34l20 -6a3 3 0 0 1 3 3v46a3 3 0 0 1 -3 3l-20 -6zM61 51a3 3 0 1 0 0.01 0z" />
+    <path android:pathData="M33 28.5H43.6c2 0 3.9 0.9 5.2 2.4l1.9 2.2c0.8 0.9 1.9 1.4 3.1 1.4H75a9 9 0 0 1 9 9V70.5a9 9 0 0 1 -9 9H33a9 9 0 0 1 -9 -9V37.5a9 9 0 0 1 9 -9z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="28.5" android:endX="54" android:endY="79.5"
+                android:startColor="#FFC199" android:endColor="#FF9A63" />
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#1D1522" android:pathData="M44.3 44.2H63.7a12.8 12.8 0 0 1 0 25.6H44.3a12.8 12.8 0 0 1 0 -25.6z" />
+    <path android:fillColor="#FFF8F1" android:pathData="M36.1 57a8.3 8.3 0 1 0 16.6 0a8.3 8.3 0 1 0 -16.6 0zM55.3 57a8.3 8.3 0 1 0 16.6 0a8.3 8.3 0 1 0 -16.6 0z" />
+    <path android:fillColor="#1D1522" android:pathData="M42.9 55.8a4.3 4.3 0 1 0 8.6 0a4.3 4.3 0 1 0 -8.6 0zM62.1 55.8a4.3 4.3 0 1 0 8.6 0a4.3 4.3 0 1 0 -8.6 0z" />
 </vector>
