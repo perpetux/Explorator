@@ -1,0 +1,4 @@
+<paths>
+    <external-path name="interna" path="." />
+    <root-path name="volumi" path="storage/" />
+</paths>

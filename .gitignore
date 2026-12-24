@@ -1,0 +1,10 @@
+CLAUDE.md
+.claude/
+docs/
+design/
+keystore/
+strumenti/
+.gradle/
+build/
+local.properties
+.kotlin/

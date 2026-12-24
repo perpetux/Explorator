@@ -1,0 +1,328 @@
+package com.perpetux.explorator
+
+import android.app.Application
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.os.Environment
+import android.os.storage.StorageManager
+import android.webkit.MimeTypeMap
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.core.content.FileProvider
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.perpetux.explorator.locale.FonteLocale
+import com.perpetux.explorator.nucleo.Azione
+import com.perpetux.explorator.nucleo.Conflitto
+import com.perpetux.explorator.nucleo.Richiesta
+import com.perpetux.explorator.nucleo.Voce
+import com.perpetux.explorator.ui.Icone
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.text.Collator
+
+enum class Ordine { NOME, DATA, DIMENSIONE, TIPO }
+enum class Tema { SISTEMA, CHIARO, SCURO }
+
+data class Luogo(
+    val percorso: String, val nome: String, val icona: ImageVector,
+    val totale: Long = 0, val libero: Long = 0, val volume: Boolean = false,
+)
+
+data class Appunti(val azione: Azione, val percorsi: List<String>)
+
+class Trascinamento(val da: Pannello, val percorsi: List<String>, val prima: Voce)
+
+/** Un pannello; [cartella] nulla vuol dire schermata delle fonti. */
+class Pannello(val numero: Int) {
+    var cartella by mutableStateOf<String?>(null)
+    var voci by mutableStateOf<List<Voce>>(emptyList())
+    var carica by mutableStateOf(false)
+    var errore by mutableStateOf(false)
+    var selezione by mutableStateOf<Set<String>>(emptySet())
+    var cerca by mutableStateOf<String?>(null)
+    var griglia by mutableStateOf(false)
+    var lavoro: Job? = null
+    private val scorrimenti = HashMap<String, LazyGridState>()
+    fun scorrimento(p: String) = scorrimenti.getOrPut(p) { LazyGridState() }
+}
+
+class Modello(app: Application) : AndroidViewModel(app) {
+    private val pref = app.getSharedPreferences("impostazioni", Context.MODE_PRIVATE)
+    private val viste = app.getSharedPreferences("viste", Context.MODE_PRIVATE)
+    val coda = (app as App).coda
+    val messaggi = MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+    val pannelli = listOf(Pannello(0), Pannello(1))
+    var attivo by mutableIntStateOf(0)
+    var luoghi by mutableStateOf<List<Luogo>>(emptyList())
+    var appunti by mutableStateOf<Appunti?>(null)
+    var conflitto by mutableStateOf<Richiesta?>(null)
+    var esistenti by mutableStateOf<List<String>>(emptyList())
+
+    var tema by mutableStateOf(Tema.entries[pref.getInt("tema", 0)])
+        private set
+    var ordine by mutableStateOf(Ordine.entries[pref.getInt("ordine", 0)])
+        private set
+    var nascosti by mutableStateOf(pref.getBoolean("nascosti", false))
+        private set
+    var dueInVerticale by mutableStateOf(pref.getBoolean("due", false))
+        private set
+    var divisione by mutableFloatStateOf(pref.getFloat("divisione", .5f))
+
+    var trascinamento by mutableStateOf<Trascinamento?>(null)
+    var dito by mutableStateOf(Offset.Zero)
+    var rilascio by mutableStateOf<Pair<Trascinamento, String>?>(null)
+    /** Cartelle su cui si può lasciare; vince la più piccola sotto il dito. */
+    val bersagli = HashMap<Any, Pair<Rect, String>>()
+    val bersaglio: String?
+        get() = bersagli.values.filter { it.first.contains(dito) }
+            .minByOrNull { it.first.width * it.first.height }?.second
+
+    init {
+        viewModelScope.launch {
+            coda.finiti.collect { e ->
+                if (e.errori.isNotEmpty()) avvisa(plurale(R.plurals.falliti, e.errori.size))
+                aggiorna()
+            }
+        }
+    }
+
+    fun plurale(id: Int, n: Int) = getApplication<App>().resources.getQuantityString(id, n, n)
+    private fun testo(id: Int) = getApplication<App>().getString(id)
+    private fun avvisa(t: String) { messaggi.tryEmit(t) }
+
+    private var avviato = false
+    fun avvia() {
+        viewModelScope.launch {
+            luoghi = withContext(Dispatchers.IO) { cercaLuoghi() }
+            if (!avviato) {
+                avviato = true
+                for (p in pannelli) pref.getString("cartella${p.numero}", null)
+                    ?.takeIf { File(it).isDirectory }?.let { vai(p, it) }
+            } else aggiorna()
+        }
+    }
+
+    private fun cercaLuoghi(): List<Luogo> {
+        val app = getApplication<App>()
+        val interna = Environment.getExternalStorageDirectory()
+        fun volume(f: File, nome: String, i: ImageVector) = Luogo(f.path, nome, i, f.totalSpace, f.usableSpace, true)
+        val r = mutableListOf(volume(interna, testo(R.string.telefono), Icone.tel))
+        val sm = app.getSystemService(StorageManager::class.java)
+        for (d in app.getExternalFilesDirs(null).filterNotNull()) {
+            val radice = File(d.path.substringBefore("/Android/data/"))
+            if (radice == interna || r.any { it.percorso == radice.path }) continue
+            r += volume(radice, sm.getStorageVolume(radice)?.getDescription(app) ?: radice.name, Icone.sd)
+        }
+        fun cartella(tipo: String, nome: Int, i: ImageVector) {
+            val f = Environment.getExternalStoragePublicDirectory(tipo)
+            if (f.isDirectory) r += Luogo(f.path, testo(nome), i)
+        }
+        cartella(Environment.DIRECTORY_DCIM, R.string.foto, Icone.img)
+        cartella(Environment.DIRECTORY_DOWNLOADS, R.string.download, Icone.scarica)
+        cartella(Environment.DIRECTORY_DOCUMENTS, R.string.documenti, Icone.doc)
+        return r
+    }
+
+    /** Volume che contiene [percorso]. */
+    fun volume(percorso: String) = luoghi.filter { it.volume && (percorso + "/").startsWith(it.percorso + "/") }
+        .maxByOrNull { it.percorso.length }
+
+    fun vai(p: Pannello, cartella: String?) {
+        p.selezione = emptySet()
+        p.cerca = null
+        p.voci = emptyList()
+        p.cartella = cartella
+        pref.edit().putString("cartella${p.numero}", cartella).apply()
+        if (cartella != null) {
+            val dcim = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM).path
+            p.griglia = viste.getBoolean(cartella, (cartella + "/").startsWith("$dcim/"))
+        }
+        leggi(p)
+    }
+
+    fun aggiorna() { for (p in pannelli) leggi(p) }
+
+    fun cercaIn(p: Pannello, testo: String?) {
+        p.cerca = testo
+        p.selezione = emptySet()
+        leggi(p, attesa = 250)
+    }
+
+    private fun leggi(p: Pannello, attesa: Long = 0) {
+        p.lavoro?.cancel()
+        val cartella = p.cartella ?: return
+        val filtro = p.cerca?.trim().orEmpty()
+        p.lavoro = viewModelScope.launch {
+            if (filtro.isNotEmpty()) delay(attesa)
+            p.carica = p.voci.isEmpty()
+            try {
+                val v = withContext(Dispatchers.IO) {
+                    ordina(if (filtro.isEmpty()) FonteLocale.elenca(cartella).filter(::visibile) else trova(cartella, filtro))
+                }
+                p.voci = v
+                p.errore = false
+                val ci = v.mapTo(HashSet()) { it.percorso }
+                p.selezione = p.selezione.filterTo(HashSet()) { it in ci }
+            } catch (_: IOException) {
+                p.voci = emptyList()
+                p.errore = true
+            }
+            p.carica = false
+        }
+    }
+
+    private fun visibile(v: Voce) = nascosti || !v.nome.startsWith(".")
+
+    private suspend fun trova(radice: String, filtro: String): List<Voce> {
+        val trovati = mutableListOf<Voce>()
+        val daVedere = ArrayDeque(listOf(radice))
+        while (daVedere.isNotEmpty() && trovati.size < 1000) {
+            kotlin.coroutines.coroutineContext.ensureActive()
+            val voci = try { FonteLocale.elenca(daVedere.removeFirst()) } catch (_: IOException) { continue }
+            for (v in voci) if (visibile(v)) {
+                if (v.nome.contains(filtro, ignoreCase = true)) trovati += v
+                if (v.cartella) daVedere += v.percorso
+            }
+        }
+        return trovati
+    }
+
+    private fun ordina(v: List<Voce>): List<Voce> {
+        val c = Collator.getInstance()
+        val chiavi = v.associateWith { c.getCollationKey(it.nome) }
+        val nome = compareBy<Voce> { chiavi[it] }
+        val poi = when (ordine) {
+            Ordine.NOME -> nome
+            Ordine.DATA -> compareByDescending<Voce> { it.data }.then(nome)
+            Ordine.DIMENSIONE -> compareByDescending<Voce> { it.dimensione }.then(nome)
+            Ordine.TIPO -> compareBy<Voce> { it.estensione }.then(nome)
+        }
+        return v.sortedWith(compareByDescending<Voce> { it.cartella }.then(poi))
+    }
+
+    // Impostazioni
+    fun scegliTema(t: Tema) { tema = t; pref.edit().putInt("tema", t.ordinal).apply() }
+    fun scegliOrdine(o: Ordine) { ordine = o; pref.edit().putInt("ordine", o.ordinal).apply(); aggiorna() }
+    fun cambiaNascosti() { nascosti = !nascosti; pref.edit().putBoolean("nascosti", nascosti).apply(); aggiorna() }
+    fun cambiaDue() { dueInVerticale = !dueInVerticale; pref.edit().putBoolean("due", dueInVerticale).apply() }
+    fun salvaDivisione() { pref.edit().putFloat("divisione", divisione).apply() }
+    fun cambiaGriglia(p: Pannello) {
+        p.griglia = !p.griglia
+        p.cartella?.let { viste.edit().putBoolean(it, p.griglia).apply() }
+    }
+
+    fun seleziona(p: Pannello, v: Voce) {
+        p.selezione = if (v.percorso in p.selezione) p.selezione - v.percorso else p.selezione + v.percorso
+    }
+
+    /** Tasto Indietro; false se non c'è più niente da chiudere. */
+    fun indietro(): Boolean {
+        val p = pannelli[attivo]
+        val c = p.cartella
+        when {
+            p.selezione.isNotEmpty() -> p.selezione = emptySet()
+            p.cerca != null -> cercaIn(p, null)
+            c == null -> return false
+            else -> su(p)
+        }
+        return true
+    }
+
+    fun su(p: Pannello) {
+        val c = p.cartella ?: return
+        vai(p, if (luoghi.any { it.volume && it.percorso == c }) null else File(c).parent)
+    }
+
+    // Operazioni
+    fun chiedi(azione: Azione, percorsi: List<String>, cartella: String) {
+        val r = Richiesta(azione, FonteLocale, percorsi, FonteLocale, cartella)
+        viewModelScope.launch {
+            // Copiare un file dove si trova già ne crea un doppione, senza domande.
+            val gia = withContext(Dispatchers.IO) {
+                percorsi.map { File(cartella, File(it).name) }.filter { it.path !in percorsi && it.exists() }.map { it.name }
+            }
+            if (gia.isEmpty()) coda.aggiungi(r) else { esistenti = gia; conflitto = r }
+        }
+        pannelli.forEach { it.selezione = emptySet() }
+    }
+
+    fun risolvi(c: Conflitto?) {
+        val r = conflitto ?: return
+        conflitto = null
+        if (c != null) coda.aggiungi(r.copy(conflitto = c))
+    }
+
+    fun incolla(p: Pannello) {
+        val a = appunti ?: return
+        chiedi(a.azione, a.percorsi, p.cartella ?: return)
+        appunti = null
+    }
+
+    fun elimina(percorsi: List<String>) {
+        coda.aggiungi(Richiesta(Azione.ELIMINA, FonteLocale, percorsi))
+        pannelli.forEach { it.selezione = emptySet() }
+    }
+
+    fun creaCartella(p: Pannello, nome: String) = tenta { FonteLocale.creaCartella(p.cartella!!, nome) }
+    fun rinomina(percorso: String, nome: String) = tenta { FonteLocale.rinomina(percorso, nome) }
+
+    private fun tenta(cosa: () -> Unit) {
+        viewModelScope.launch {
+            try { withContext(Dispatchers.IO) { cosa() } } catch (_: Exception) { avvisa(testo(R.string.errore)) }
+            pannelli.forEach { it.selezione = emptySet() }
+            aggiorna()
+        }
+    }
+
+    private fun uri(percorso: String) =
+        FileProvider.getUriForFile(getApplication(), "${BuildConfig.APPLICATION_ID}.file", File(percorso))
+
+    private fun mime(nome: String) =
+        MimeTypeMap.getSingleton().getMimeTypeFromExtension(nome.substringAfterLast('.', "").lowercase()) ?: "*/*"
+
+    fun apri(c: Context, v: Voce) {
+        try {
+            c.startActivity(
+                Intent(Intent.ACTION_VIEW).setDataAndType(uri(v.percorso), mime(v.nome))
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION),
+            )
+        } catch (_: ActivityNotFoundException) {
+            avvisa(testo(R.string.nessuna_app))
+        } catch (_: Exception) {
+            avvisa(testo(R.string.errore))
+        }
+    }
+
+    fun condividi(c: Context, percorsi: List<String>) {
+        try {
+            val u = ArrayList(percorsi.map(::uri))
+            val tipi = percorsi.map { mime(it.substringAfterLast('/')) }.distinct()
+            val i = if (u.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, u[0])
+            else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, u)
+            i.type = tipi.singleOrNull() ?: "*/*"
+            i.clipData = ClipData.newRawUri(null, u[0]).apply { u.drop(1).forEach { addItem(ClipData.Item(it)) } }
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            c.startActivity(Intent.createChooser(i, null))
+        } catch (_: Exception) {
+            avvisa(testo(R.string.errore))
+        }
+    }
+}

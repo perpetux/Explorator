@@ -1,0 +1,98 @@
+package com.perpetux.explorator.locale
+
+import com.perpetux.explorator.nucleo.Fonte
+import com.perpetux.explorator.nucleo.Scrittura
+import com.perpetux.explorator.nucleo.Voce
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+
+/** File del telefono, della scheda SD e delle chiavette USB, con percorsi assoluti. */
+object FonteLocale : Fonte {
+    const val PARZIALE = ".explorator-parziale"
+
+    // Un collegamento simbolico non è una cartella: eliminarlo non deve toccare ciò a cui punta.
+    private fun File.aVoce(): Voce {
+        val cartella = isDirectory && !Files.isSymbolicLink(toPath())
+        return Voce(path, name, cartella, if (cartella) -1 else length(), lastModified())
+    }
+
+    override fun elenca(cartella: String): List<Voce> =
+        (File(cartella).listFiles() ?: throw IOException(cartella))
+            .filterNot { it.name.endsWith(PARZIALE) }.map { it.aVoce() }
+
+    override fun voce(percorso: String): Voce? = File(percorso).takeIf { it.exists() }?.aVoce()
+
+    override fun figlio(cartella: String, nome: String): String = File(cartella, nome).path
+
+    override fun leggi(percorso: String): InputStream = File(percorso).inputStream()
+
+    override fun scrivi(cartella: String, nome: String, sostituisci: Boolean): Scrittura {
+        val arrivo = File(cartella, nome)
+        val parziale = File.createTempFile(".copia", PARZIALE, File(cartella))
+        val uscita = FileOutputStream(parziale)
+        return object : Scrittura {
+            override val flusso = uscita
+            override fun conferma(data: Long): String {
+                uscita.flush()
+                uscita.fd.sync()
+                uscita.close()
+                if (data > 0) parziale.setLastModified(data)
+                if (sostituisci) Files.move(parziale.toPath(), arrivo.toPath(), REPLACE_EXISTING)
+                else Files.move(parziale.toPath(), arrivo.toPath())
+                return arrivo.path
+            }
+
+            override fun annulla() {
+                runCatching { uscita.close() }
+                parziale.delete()
+            }
+        }
+    }
+
+    override fun creaCartella(cartella: String, nome: String): String {
+        val f = File(cartella, controlla(nome))
+        Files.createDirectory(f.toPath())
+        return f.path
+    }
+
+    override fun rinomina(percorso: String, nome: String): String {
+        val da = File(percorso)
+        val a = File(da.parentFile, controlla(nome))
+        // Su memorie che non distinguono maiuscole e minuscole "foto" e "Foto" sono lo stesso file.
+        val soloMaiuscole = da.name != nome && da.name.equals(nome, ignoreCase = true)
+        if (a.exists() && !(soloMaiuscole && a.canonicalFile.name.equals(da.canonicalFile.name, true) && stesso(da, a))) {
+            throw FileAlreadyExistsException(a.path)
+        }
+        if (!da.renameTo(a)) throw IOException(percorso)
+        return a.path
+    }
+
+    private fun stesso(a: File, b: File) = runCatching { Files.isSameFile(a.toPath(), b.toPath()) }.getOrDefault(false)
+
+    override fun elimina(percorso: String) = Files.delete(File(percorso).toPath())
+
+    override fun spostaDiretto(percorso: String, cartella: String, nome: String): Boolean {
+        val arrivo = File(cartella, nome)
+        if (arrivo.exists()) return false
+        return try {
+            Files.move(File(percorso).toPath(), arrivo.toPath(), ATOMIC_MOVE)
+            true
+        } catch (_: AtomicMoveNotSupportedException) {
+            false
+        } catch (_: IOException) {
+            false // volumi diversi o divieto: ci pensa la copia, che riporta l'errore vero
+        }
+    }
+
+    private fun controlla(nome: String): String {
+        if (nome.isBlank() || nome == "." || nome == ".." || '/' in nome || '\u0000' in nome) throw IOException(nome)
+        return nome
+    }
+}

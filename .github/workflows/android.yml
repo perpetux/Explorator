@@ -1,0 +1,78 @@
+name: Android
+
+# A ogni push su main: test, APK e prova su emulatore. L'APK va nella pre-release "ultima".
+# Firma: segreti ANDROID_KEYSTORE_B64 e ANDROID_KEYSTORE_PASSWORD; senza, chiave di prova usa e getta.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['*.md']
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.10.2' }
+
+      - name: Test e APK
+        run: gradle --no-daemon testDebugUnitTest assembleRelease -PnumeroBuild=${{ github.run_number }}
+
+      - name: Firma
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk allineato.apk
+          NOME="explorator-$(sed -n 's/^versione=//p' gradle.properties)-${GITHUB_RUN_NUMBER}.apk"
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/chiave.p12"
+            "$BT/apksigner" sign --ks "$RUNNER_TEMP/chiave.p12" --ks-type PKCS12 --ks-pass env:KS_PASS --out "$NOME" allineato.apk
+            rm "$RUNNER_TEMP/chiave.p12"
+            echo "FIRMA=chiave definitiva" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -keystore prova.p12 -storetype PKCS12 -storepass prova-prova -alias prova \
+              -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Explorator test"
+            "$BT/apksigner" sign --ks prova.p12 --ks-type PKCS12 --ks-pass pass:prova-prova --out "$NOME" allineato.apk
+            echo "FIRMA=chiave di prova, disinstallare la versione precedente" >> "$GITHUB_ENV"
+          fi
+          "$BT/apksigner" verify "$NOME"
+          echo "APK=$NOME" >> "$GITHUB_ENV"
+
+      - name: Prepara emulatore e foto di esempio
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -q && sudo apt-get install -yq imagemagick >/dev/null
+          C=(5b86c4-f3c9a0 e98e6b-f8d9a6 88a9bd-e4e6dc 3b3763-c9788a a7c5d9-f5ead2 c97f4a-f2d8b0 4a5a7d-e0a58a 5e7567-dfe6c8)
+          for i in 0 1 2 3 4 5 6 7; do convert -size 1200x900 "gradient:#${C[$i]%-*}-#${C[$i]#*-}" "/tmp/foto$i.png"; done
+
+      - name: Prova su emulatore
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: python3 prove/emulatore.py "$APK" schermate
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: schermate, path: schermate, retention-days: 3, if-no-files-found: ignore }
+
+      - name: Ultima build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ultima --cleanup-tag -y || true
+          gh release create ultima "$APK" --prerelease --target "$GITHUB_SHA" \
+            --title "Ultima build (${GITHUB_RUN_NUMBER})" --notes "Commit ${GITHUB_SHA::7}, ${FIRMA}."

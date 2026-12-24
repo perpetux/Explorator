@@ -1,0 +1,99 @@
+package com.perpetux.explorator
+
+import android.content.Context
+import android.content.Intent
+import android.media.MediaScannerConnection
+import androidx.core.content.ContextCompat
+import com.perpetux.explorator.locale.FonteLocale
+import com.perpetux.explorator.nucleo.Avanzamento
+import com.perpetux.explorator.nucleo.Esito
+import com.perpetux.explorator.nucleo.Motore
+import com.perpetux.explorator.nucleo.Richiesta
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class Lavoro(val id: Long, val richiesta: Richiesta) {
+    val avanzamento = MutableStateFlow(Avanzamento())
+}
+
+/** Operazioni sui file, una alla volta. Sopravvive alla schermata grazie a [ServizioCoda]. */
+class Coda(private val contesto: Context) {
+    private val ambito = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var prossimo = 0L
+    private var inCorso: Job? = null
+
+    val lavori = MutableStateFlow<List<Lavoro>>(emptyList())
+    val pausa = MutableStateFlow(false)
+    val finiti = MutableSharedFlow<Esito>(extraBufferCapacity = 64)
+
+    @Synchronized
+    fun aggiungi(r: Richiesta) {
+        val l = Lavoro(prossimo++, r)
+        lavori.update { it + l }
+        if (inCorso == null) avvia()
+        // Se Android rifiuta il servizio (app in background) il lavoro prosegue comunque.
+        runCatching { ContextCompat.startForegroundService(contesto, Intent(contesto, ServizioCoda::class.java)) }
+    }
+
+    @Synchronized
+    fun annulla(l: Lavoro) {
+        if (lavori.value.firstOrNull() === l) {
+            pausa.value = false
+            inCorso?.cancel()
+        } else lavori.update { it - l }
+    }
+
+    @OptIn(DelicateCoroutinesApi::class)
+    @Synchronized
+    private fun avvia() {
+        val l = lavori.value.firstOrNull()
+        if (l == null) {
+            inCorso = null
+            return
+        }
+        // ATOMIC: anche se annullato prima di partire, il blocco finally viene eseguito.
+        inCorso = ambito.launch(start = CoroutineStart.ATOMIC) {
+            var errori = emptyList<String>()
+            var ultimo = 0L
+            val motore = Motore(l.richiesta, respiro = {
+                    if (pausa.value) pausa.first { !it }
+                    currentCoroutineContext().ensureActive()
+                }, avanza = {
+                    // Al massimo dieci aggiornamenti al secondo.
+                    val ora = System.nanoTime()
+                    if (ora - ultimo > 100_000_000 || it.nome != l.avanzamento.value.nome && it.fileTotali < 50) {
+                        ultimo = ora
+                        l.avanzamento.value = it
+                    }
+                })
+            try {
+                errori = motore.esegui().errori
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                errori = l.richiesta.percorsi
+            } finally {
+                val esito = Esito(errori, motore.toccatiFinora.toList())
+                // La galleria di Android va avvisata di file comparsi e spariti.
+                if (l.richiesta.arrivo === FonteLocale && esito.toccati.isNotEmpty()) {
+                    MediaScannerConnection.scanFile(contesto, esito.toccati.toTypedArray(), null, null)
+                }
+                finiti.tryEmit(esito)
+                lavori.update { it - l }
+                avvia()
+            }
+        }
+    }
+}

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Explorator</string>
+    <string name="sorgenti">Sources</string>
+    <string name="telefono">Phone</string>
+    <string name="foto">Photos</string>
+    <string name="download">Downloads</string>
+    <string name="documenti">Documents</string>
+    <string name="spazio">%1$s of %2$s</string>
+    <string name="permesso">Allow file access</string>
+    <string name="copia">Copy</string>
+    <string name="sposta">Move</string>
+    <string name="rinomina">Rename</string>
+    <string name="elimina">Delete</string>
+    <string name="condividi">Share</string>
+    <string name="incolla">Paste</string>
+    <string name="annulla">Cancel</string>
+    <string name="nuova_cartella">New folder</string>
+    <string name="crea">Create</string>
+    <string name="nome">Name</string>
+    <string name="data">Date</string>
+    <string name="dimensione">Size</string>
+    <string name="tipo">Type</string>
+    <string name="elenco">List</string>
+    <string name="griglia">Grid</string>
+    <string name="nascosti">Hidden files</string>
+    <string name="seleziona_tutto">Select all</string>
+    <string name="cerca">Search</string>
+    <string name="menu">Menu</string>
+    <string name="tema">Theme</string>
+    <string name="tema_sistema">System</string>
+    <string name="tema_chiaro">Light</string>
+    <string name="tema_scuro">Dark</string>
+    <string name="due_pannelli">Two panels</string>
+    <string name="indietro">Back</string>
+    <string name="chiudi">Close</string>
+    <string name="pausa">Pause</string>
+    <string name="riprendi">Resume</string>
+    <string name="in_pausa">Paused</string>
+    <string name="esiste">Already there: %1$s</string>
+    <string name="sostituisci">Replace</string>
+    <string name="tieni_entrambi">Keep both</string>
+    <string name="salta">Skip</string>
+    <string name="vuota">Empty folder</string>
+    <string name="nessun_risultato">No results</string>
+    <string name="non_leggibile">Cannot open folder</string>
+    <string name="errore">Operation failed</string>
+    <string name="nessuna_app">No app can open this file</string>
+    <string name="trasferimenti">Transfers</string>
+    <string name="selezionato">Selected</string>
+    <plurals name="elementi">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
+    <plurals name="selezionati">
+        <item quantity="one">%d selected</item>
+        <item quantity="other">%d selected</item>
+    </plurals>
+    <plurals name="elimina_n">
+        <item quantity="one">Delete %d item permanently?</item>
+        <item quantity="other">Delete %d items permanently?</item>
+    </plurals>
+    <plurals name="falliti">
+        <item quantity="one">%d item failed</item>
+        <item quantity="other">%d items failed</item>
+    </plurals>
+    <plurals name="in_attesa">
+        <item quantity="one">%d waiting</item>
+        <item quantity="other">%d waiting</item>
+    </plurals>
+</resources>

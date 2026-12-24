@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sorgenti">Fonti</string>
+    <string name="telefono">Telefono</string>
+    <string name="foto">Foto</string>
+    <string name="download">Download</string>
+    <string name="documenti">Documenti</string>
+    <string name="spazio">%1$s di %2$s</string>
+    <string name="permesso">Consenti accesso ai file</string>
+    <string name="copia">Copia</string>
+    <string name="sposta">Sposta</string>
+    <string name="rinomina">Rinomina</string>
+    <string name="elimina">Elimina</string>
+    <string name="condividi">Condividi</string>
+    <string name="incolla">Incolla</string>
+    <string name="annulla">Annulla</string>
+    <string name="nuova_cartella">Nuova cartella</string>
+    <string name="crea">Crea</string>
+    <string name="nome">Nome</string>
+    <string name="data">Data</string>
+    <string name="dimensione">Dimensione</string>
+    <string name="tipo">Tipo</string>
+    <string name="elenco">Elenco</string>
+    <string name="griglia">Griglia</string>
+    <string name="nascosti">File nascosti</string>
+    <string name="seleziona_tutto">Seleziona tutto</string>
+    <string name="cerca">Cerca</string>
+    <string name="menu">Menu</string>
+    <string name="tema">Tema</string>
+    <string name="tema_sistema">Sistema</string>
+    <string name="tema_chiaro">Chiaro</string>
+    <string name="tema_scuro">Scuro</string>
+    <string name="due_pannelli">Due pannelli</string>
+    <string name="indietro">Indietro</string>
+    <string name="chiudi">Chiudi</string>
+    <string name="pausa">Pausa</string>
+    <string name="riprendi">Riprendi</string>
+    <string name="in_pausa">In pausa</string>
+    <string name="esiste">Già presente: %1$s</string>
+    <string name="sostituisci">Sostituisci</string>
+    <string name="tieni_entrambi">Tieni entrambi</string>
+    <string name="salta">Salta</string>
+    <string name="vuota">Cartella vuota</string>
+    <string name="nessun_risultato">Nessun risultato</string>
+    <string name="non_leggibile">Cartella non accessibile</string>
+    <string name="errore">Operazione non riuscita</string>
+    <string name="nessuna_app">Nessuna app può aprire questo file</string>
+    <string name="trasferimenti">Trasferimenti</string>
+    <string name="selezionato">Selezionato</string>
+    <plurals name="elementi">
+        <item quantity="one">%d elemento</item>
+        <item quantity="many">%d elementi</item>
+        <item quantity="other">%d elementi</item>
+    </plurals>
+    <plurals name="selezionati">
+        <item quantity="one">%d selezionato</item>
+        <item quantity="many">%d selezionati</item>
+        <item quantity="other">%d selezionati</item>
+    </plurals>
+    <plurals name="elimina_n">
+        <item quantity="one">Eliminare per sempre %d elemento?</item>
+        <item quantity="many">Eliminare per sempre %d elementi?</item>
+        <item quantity="other">Eliminare per sempre %d elementi?</item>
+    </plurals>
+    <plurals name="falliti">
+        <item quantity="one">%d elemento non riuscito</item>
+        <item quantity="many">%d elementi non riusciti</item>
+        <item quantity="other">%d elementi non riusciti</item>
+    </plurals>
+    <plurals name="in_attesa">
+        <item quantity="one">%d in attesa</item>
+        <item quantity="many">%d in attesa</item>
+        <item quantity="other">%d in attesa</item>
+    </plurals>
+</resources>
