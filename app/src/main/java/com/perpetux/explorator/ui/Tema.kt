@@ -50,7 +50,7 @@ fun TemaExplorator(scuro: Boolean, contenuto: @Composable () -> Unit) {
         primary = c.segno, onPrimary = c.sfondo, background = c.sfondo, onBackground = c.testo,
         surface = c.sfondo, onSurface = c.testo, onSurfaceVariant = c.secondario, outline = c.secondario,
         surfaceContainer = c.superficie, surfaceContainerHigh = c.superficie, surfaceContainerHighest = c.barra,
-        inverseSurface = c.testo, inverseOnSurface = c.sfondo, secondaryContainer = c.accento,
+        inverseSurface = c.testo, inverseOnSurface = c.sfondo, inversePrimary = if (scuro) Chiaro.segno else Chiaro.accento, secondaryContainer = c.accento,
         onSecondaryContainer = c.suAccento,
     )
     val t = Typography()

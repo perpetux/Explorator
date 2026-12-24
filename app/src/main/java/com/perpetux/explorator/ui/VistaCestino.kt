@@ -53,7 +53,7 @@ fun VistaCestino(m: Modello) {
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (m.cestinati.isEmpty()) Text(stringResource(R.string.cestino_vuoto), Modifier.align(Alignment.Center), color = c.secondario)
-                LazyColumn(Modifier.fillMaxSize()) {
+                else LazyColumn(Modifier.fillMaxSize()) {
                     items(m.cestinati, key = { it.id }) { x ->
                         val scelto = x.id in scelti
                         Row(

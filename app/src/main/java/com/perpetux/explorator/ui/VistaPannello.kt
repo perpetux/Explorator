@@ -426,7 +426,7 @@ private fun Testata(m: Modello, p: Pannello, cartella: String, vivo: Boolean) = 
 private fun Percorso(m: Modello, p: Pannello, cartella: String, aperto: Boolean, chiudi: () -> Unit) {
     val c = LocalColori.current
     val contesto = LocalContext.current
-    DropdownMenu(aperto, chiudi, containerColor = c.superficie) {
+    DropdownMenu(aperto, chiudi, shape = RoundedCornerShape(16.dp), containerColor = c.superficie) {
         m.antenati(cartella).forEachIndexed { i, x ->
             DropdownMenuItem(
                 { Text(if (i == 0) m.leggibile(x) else File(x).name, color = if (x == cartella) c.segno else c.testo, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
