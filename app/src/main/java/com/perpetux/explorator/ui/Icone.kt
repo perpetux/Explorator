@@ -18,7 +18,15 @@ private fun icona(tracciato: String, spessore: Float = 1.7f) = ImageVector.Build
     strokeLineJoin = StrokeJoin.Round,
 ).build()
 
+/** Interno pieno della cartella: sta sotto il contorno [Icone.cart]. */
+private fun pieno(tracciato: String) = ImageVector.Builder(
+    defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
+).addPath(pathData = PathParser().parsePathString(tracciato).toNodes(), fill = SolidColor(Color.Black)).build()
+
 object Icone {
+    val cartPiena = pieno("M3 6.5h6l2 2.5h10v10H3z")
+    val giu = icona("M12 5v14M7 14l5 5 5-5")
+    val su = icona("M12 19V5M7 10l5-5 5 5")
     val cart = icona("M3 6.5h6l2 2.5h10v10H3z")
     val img = icona("M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 4M15.5 9h.01")
     val vid = icona("M4 6h16v12H4zM10 9.5v5l4.5-2.5z")

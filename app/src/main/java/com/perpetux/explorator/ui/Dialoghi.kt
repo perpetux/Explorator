@@ -1,16 +1,31 @@
 package com.perpetux.explorator.ui
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -96,49 +111,90 @@ fun ChiediNome(titolo: Int, conferma: Int, iniziale: String, chiudi: () -> Unit,
 }
 
 @Composable
-private fun VoceMenu(nome: Int, icona: ImageVector? = null, scelta: Boolean = false, azione: () -> Unit) = DropdownMenuItem(
-    text = { Text(stringResource(nome)) },
-    onClick = azione,
-    leadingIcon = icona?.let { { Icon(it, null, Modifier.size(20.dp)) } },
-    trailingIcon = if (scelta) ({ Icon(Icone.spunta, stringResource(R.string.selezionato), Modifier.size(20.dp)) }) else null,
+private fun Titolo(nome: Int) = Text(
+    stringResource(nome), Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp),
+    color = LocalColori.current.secondario, fontSize = 13.sp,
+)
+
+/** Scelte alternative in fila, tutte visibili insieme. */
+@Composable
+private fun Fila(contenuto: @Composable RowScope.() -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(horizontal = 16.dp).background(LocalColori.current.barra, RoundedCornerShape(14.dp)).padding(4.dp),
+    content = contenuto,
 )
 
 @Composable
-private fun Gruppo(nome: Int) {
-    HorizontalDivider()
-    Text(
-        stringResource(nome), Modifier.padding(start = 12.dp, top = 10.dp, bottom = 2.dp),
-        color = LocalColori.current.secondario, fontSize = 12.5.sp,
-    )
+private fun RowScope.Opzione(nome: Int, scelta: Boolean, icona: ImageVector? = null, azione: () -> Unit) {
+    val c = LocalColori.current
+    val colore = if (scelta) c.suAccento else c.testo
+    Row(
+        Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(11.dp)).background(if (scelta) c.accento else c.barra)
+            .selectable(scelta, role = Role.RadioButton, onClick = azione),
+        Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+    ) {
+        if (icona != null) Icon(icona, null, Modifier.size(17.dp), tint = colore)
+        Text(stringResource(nome), color = colore, fontSize = 13.5.sp, maxLines = 1)
+    }
 }
 
 @Composable
+private fun Comandi(nome: Int, icona: ImageVector, azione: () -> Unit) = Row(
+    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = azione).heightIn(min = 52.dp).padding(horizontal = 20.dp),
+    Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+) {
+    Icon(icona, null, Modifier.size(22.dp), tint = LocalColori.current.segno)
+    Text(stringResource(nome), color = LocalColori.current.testo, fontSize = 16.sp)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun MenuPannello(m: Modello, p: Pannello) {
+    val c = LocalColori.current
     var aperto by remember { mutableStateOf(false) }
     var nuova by remember { mutableStateOf(false) }
-    Box {
-        Tasto(Icone.menu, stringResource(R.string.menu)) { aperto = true }
-        DropdownMenu(aperto, { aperto = false }) {
-            if (p.cartella != null) {
-                VoceMenu(R.string.nuova_cartella, Icone.piu) { aperto = false; nuova = true }
-                VoceMenu(if (p.griglia) R.string.elenco else R.string.griglia, if (p.griglia) Icone.elenco else Icone.griglia) {
-                    aperto = false; m.cambiaGriglia(p)
+    Tasto(Icone.menu, stringResource(R.string.menu)) { aperto = true }
+    if (aperto) ModalBottomSheet(
+        { aperto = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.sfondo,
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+            if (p.cartella == null) {
+                // Il tema riguarda tutta l'app: sta nella schermata delle fonti.
+                Titolo(R.string.tema)
+                Fila {
+                    Opzione(R.string.tema_sistema, m.tema == Tema.SISTEMA) { m.scegliTema(Tema.SISTEMA) }
+                    Opzione(R.string.tema_chiaro, m.tema == Tema.CHIARO) { m.scegliTema(Tema.CHIARO) }
+                    Opzione(R.string.tema_scuro, m.tema == Tema.SCURO) { m.scegliTema(Tema.SCURO) }
                 }
-                VoceMenu(R.string.seleziona_tutto, Icone.tutto) {
-                    aperto = false; p.selezione = p.voci.mapTo(HashSet()) { it.percorso }
-                }
-                Gruppo(R.string.ordina)
+                return@Column
+            }
+            Comandi(R.string.nuova_cartella, Icone.piu) { aperto = false; nuova = true }
+            Comandi(R.string.seleziona_tutto, Icone.tutto) { aperto = false; p.selezione = p.voci.mapTo(HashSet()) { it.percorso } }
+            Titolo(R.string.vista)
+            Fila {
+                Opzione(R.string.elenco, !p.griglia, Icone.elenco) { m.scegliGriglia(p, false) }
+                Opzione(R.string.griglia, p.griglia, Icone.griglia) { m.scegliGriglia(p, true) }
+            }
+            Titolo(R.string.ordina)
+            Fila {
                 for ((o, nome) in listOf(
                     Ordine.NOME to R.string.nome, Ordine.DATA to R.string.data,
                     Ordine.DIMENSIONE to R.string.dimensione, Ordine.TIPO to R.string.tipo,
-                )) VoceMenu(nome, scelta = m.ordine == o) { aperto = false; m.scegliOrdine(o) }
-                HorizontalDivider()
-                VoceMenu(R.string.nascosti, scelta = m.nascosti) { aperto = false; m.cambiaNascosti() }
+                )) Opzione(nome, p.ordine == o, if (p.ordine != o) null else if (p.inverso) Icone.su else Icone.giu) { m.scegliOrdine(p, o) }
             }
-            Gruppo(R.string.tema)
-            for ((t, nome) in listOf(
-                Tema.SISTEMA to R.string.tema_sistema, Tema.CHIARO to R.string.tema_chiaro, Tema.SCURO to R.string.tema_scuro,
-            )) VoceMenu(nome, scelta = m.tema == t) { aperto = false; m.scegliTema(t) }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp).toggleable(m.nascosti, role = Role.Switch) { m.cambiaNascosti() }
+                    .heightIn(min = 56.dp).padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.nascosti), Modifier.weight(1f), color = c.testo, fontSize = 16.sp)
+                Switch(
+                    m.nascosti, null,
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = c.accento, checkedThumbColor = c.suAccento,
+                        uncheckedTrackColor = c.barra, uncheckedThumbColor = c.secondario, uncheckedBorderColor = c.secondario,
+                    ),
+                )
+            }
         }
     }
     if (nuova) ChiediNome(R.string.nuova_cartella, R.string.crea, "", { nuova = false }) { m.creaCartella(p, it) }

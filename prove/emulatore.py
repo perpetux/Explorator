@@ -169,6 +169,27 @@ tocca('Move')
 controlla('trascina e sposta', f'ls {R}/partenza; stat -c %s {R}/arrivo/grande.bin', 'interna\nuno.txt\n62914560')
 controlla('nessun file parziale', f'ls -a {R}/arrivo | grep -c parziale', '0')
 
+# Griglia con molte cartelle e nomi lunghi
+sh('wm user-rotation lock 0')
+time.sleep(3)
+M = f'{R}/molti'
+nomi = ['1DM', 'AGC', 'AGC.9.6', 'Canva', 'downloaded_content', 'ApplicazioneBancaMobile', 'line-awesome-1.3.0', 'Movies',
+        'PDF-Compressor', 'Telegram', 'Youtube', 'ZTELink']
+sh(f'mkdir -p ' + ' '.join(f'{M}/{n}' for n in nomi))
+sh(f"cd {M}; for f in Manuale_del_router_2026.pdf ContrattoDiAffittoFirmato.docx canzone.mp3 archivio-fotografie.zip app.apk note.txt; do echo x > $f; done; cp /sdcard/DCIM/Camera/*.png .")
+tocca('Back')
+tocca('molti')
+tocca('Menu')
+tocca('Grid')
+foto('16-foglio')
+sh('input keyevent 4')
+foto('17-griglia-mista')
+esiti.append(True)
+sh('wm user-rotation lock 1')
+time.sleep(3)
+tocca('Back', destra=False)
+tocca('partenza', destra=False)
+
 # Elimina una cartella piena
 lungo('interna', destra=False)
 tocca('Delete')

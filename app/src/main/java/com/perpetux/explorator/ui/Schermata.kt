@@ -24,7 +24,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +36,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -92,33 +96,35 @@ fun Schermata(m: Modello, chiediNotifiche: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(c.sfondo)) {
         val affiancati = maxWidth >= 600.dp
         val larghezza = constraints.maxWidth.toFloat()
+        val altezza = constraints.maxHeight.toFloat()
         val due = affiancati || m.dueInVerticale
-        val inset = Modifier.windowInsetsPadding(
-            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
-        )
-        Column(Modifier.fillMaxSize().then(inset)) {
-            Box(Modifier.weight(1f)) {
-                if (affiancati) {
-                    Row(Modifier.fillMaxSize()) {
-                        VistaPannello(m, m.pannelli[0], due, Modifier.weight(m.divisione).statusBarsPadding())
-                        BarraCentrale(m) { m.divisione = (m.divisione + it / larghezza).coerceIn(.25f, .75f) }
-                        VistaPannello(m, m.pannelli[1], due, Modifier.weight(1 - m.divisione).statusBarsPadding())
-                    }
-                } else if (due) {
-                    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                        VistaPannello(m, m.pannelli[0], due, Modifier.weight(1f))
-                        Box(Modifier.fillMaxWidth().height(4.dp).background(c.barra))
-                        VistaPannello(m, m.pannelli[1], due, Modifier.weight(1f))
-                    }
-                } else VistaPannello(m, m.pannelli[m.attivo], due, Modifier.statusBarsPadding())
-                SnackbarHost(avvisi, Modifier.align(Alignment.BottomCenter))
-            }
-            lavori.firstOrNull()?.let { Trasferimento(m, lavori.size) }
-            val p = m.pannelli[m.attivo]
-            when {
-                p.selezione.isNotEmpty() -> BarraAzioni(m, p, due)
-                m.appunti != null -> BarraIncolla(m, p)
-                !affiancati -> BarraFonti(m)
+        val alto = Modifier.statusBarsPadding()
+        // Spazio coperto dalle barre: gli elenchi ci scorrono sotto ma possono sempre salire oltre.
+        var coperto by remember { mutableIntStateOf(0) }
+        val fondo = with(LocalDensity.current) { coperto.toDp() } + 8.dp
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+            if (affiancati) Row(Modifier.fillMaxSize()) {
+                VistaPannello(m, m.pannelli[0], due, fondo, Modifier.weight(m.divisione).then(alto))
+                BarraCentrale(m) { m.divisione = (m.divisione + it / larghezza).coerceIn(.25f, .75f) }
+                VistaPannello(m, m.pannelli[1], due, fondo, Modifier.weight(1 - m.divisione).then(alto))
+            } else if (due) Column(Modifier.fillMaxSize().then(alto)) {
+                VistaPannello(m, m.pannelli[0], due, 8.dp, Modifier.weight(m.divisioneV))
+                Divisorio(m) { m.divisioneV = (m.divisioneV + it / altezza).coerceIn(.25f, .7f) }
+                VistaPannello(m, m.pannelli[1], due, fondo, Modifier.weight(1 - m.divisioneV))
+            } else VistaPannello(m, m.pannelli[m.attivo], due, fondo, alto)
+
+            Column(
+                Modifier.align(Alignment.BottomCenter).onSizeChanged { coperto = it.height }
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+            ) {
+                SnackbarHost(avvisi)
+                if (lavori.isNotEmpty()) Trasferimento(m, lavori.size)
+                val p = m.pannelli[m.attivo]
+                when {
+                    p.selezione.isNotEmpty() -> BarraAzioni(m, p, due)
+                    m.appunti != null -> BarraIncolla(m, p)
+                    !affiancati -> BarraFonti(m)
+                }
             }
         }
         m.trascinamento?.let { Fantasma(m) }
@@ -175,18 +181,29 @@ private fun BarraCentrale(m: Modello, sposta: (Float) -> Unit) {
     ) { IconeFonti(m) }
 }
 
+/** Maniglia tra i due pannelli in verticale. */
+@Composable
+private fun Divisorio(m: Modello, sposta: (Float) -> Unit) {
+    val c = LocalColori.current
+    Box(
+        Modifier.fillMaxWidth().height(20.dp).background(c.superficie)
+            .draggable(rememberDraggableState(sposta), Orientation.Vertical, onDragStopped = { m.salvaDivisione() }),
+        Alignment.Center,
+    ) { Box(Modifier.size(36.dp, 4.dp).background(c.traccia, RoundedCornerShape(2.dp))) }
+}
+
 @Composable
 fun Barra(contenuto: @Composable RowScope.() -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp)
-            .clip(RoundedCornerShape(18.dp)).background(LocalColori.current.barra).heightIn(min = 62.dp),
+            .shadow(8.dp, RoundedCornerShape(20.dp)).background(LocalColori.current.barra).heightIn(min = 60.dp),
         Arrangement.SpaceAround, Alignment.CenterVertically, contenuto,
     )
 }
 
 @Composable
 private fun BarraFonti(m: Modello) = Barra {
-    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), Arrangement.spacedBy(10.dp)) {
         IconeFonti(m)
     }
     Tasto(Icone.due, stringResource(R.string.due_pannelli)) { m.cambiaDue() }
@@ -199,7 +216,11 @@ fun Trasferimento(m: Modello, quanti: Int) {
     val l = m.coda.lavori.collectAsState().value.firstOrNull() ?: return
     val a by l.avanzamento.collectAsState()
     val pausa by m.coda.pausa.collectAsState()
-    Row(Modifier.fillMaxWidth().background(c.superficie).padding(start = 18.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp).shadow(8.dp, RoundedCornerShape(16.dp))
+            .background(c.superficie).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(Modifier.weight(1f)) {
             Row {
                 Text(

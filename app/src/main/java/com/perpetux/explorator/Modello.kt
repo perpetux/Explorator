@@ -58,6 +58,8 @@ class Pannello(val numero: Int) {
     var selezione by mutableStateOf<Set<String>>(emptySet())
     var cerca by mutableStateOf<String?>(null)
     var griglia by mutableStateOf(false)
+    var ordine by mutableStateOf(Ordine.NOME)
+    var inverso by mutableStateOf(false)
     var lavoro: Job? = null
     private val scorrimenti = HashMap<String, LazyGridState>()
     fun scorrimento(p: String) = scorrimenti.getOrPut(p) { LazyGridState() }
@@ -65,6 +67,7 @@ class Pannello(val numero: Int) {
 
 class Modello(app: Application) : AndroidViewModel(app) {
     private val pref = app.getSharedPreferences("impostazioni", Context.MODE_PRIVATE)
+    private val ordini = app.getSharedPreferences("ordini", Context.MODE_PRIVATE)
     private val viste = app.getSharedPreferences("viste", Context.MODE_PRIVATE)
     val coda = (app as App).coda
     val messaggi = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -78,13 +81,12 @@ class Modello(app: Application) : AndroidViewModel(app) {
 
     var tema by mutableStateOf(Tema.entries[pref.getInt("tema", 0)])
         private set
-    var ordine by mutableStateOf(Ordine.entries[pref.getInt("ordine", 0)])
-        private set
     var nascosti by mutableStateOf(pref.getBoolean("nascosti", false))
         private set
     var dueInVerticale by mutableStateOf(pref.getBoolean("due", false))
         private set
     var divisione by mutableFloatStateOf(pref.getFloat("divisione", .5f))
+    var divisioneV by mutableFloatStateOf(pref.getFloat("divisioneV", .5f))
 
     var trascinamento by mutableStateOf<Trascinamento?>(null)
     var dito by mutableStateOf(Offset.Zero)
@@ -153,6 +155,9 @@ class Modello(app: Application) : AndroidViewModel(app) {
         pref.edit().putString("cartella${p.numero}", cartella).apply()
         if (cartella != null) {
             val dcim = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM).path
+            val o = ordini.getInt(cartella, 0)
+            p.ordine = Ordine.entries[o / 2]
+            p.inverso = o % 2 == 1
             p.griglia = viste.getBoolean(cartella, (cartella + "/").startsWith("$dcim/"))
         }
         leggi(p)
@@ -175,7 +180,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
             p.carica = p.voci.isEmpty()
             try {
                 val v = withContext(Dispatchers.IO) {
-                    ordina(if (filtro.isEmpty()) FonteLocale.elenca(cartella).filter(::visibile) else trova(cartella, filtro))
+                    ordina(p, if (filtro.isEmpty()) FonteLocale.elenca(cartella).filter(::visibile) else trova(cartella, filtro))
                 }
                 p.voci = v
                 p.errore = false
@@ -205,27 +210,33 @@ class Modello(app: Application) : AndroidViewModel(app) {
         return trovati
     }
 
-    private fun ordina(v: List<Voce>): List<Voce> {
+    private fun ordina(p: Pannello, v: List<Voce>): List<Voce> {
         val c = Collator.getInstance()
         val chiavi = v.associateWith { c.getCollationKey(it.nome) }
         val nome = compareBy<Voce> { chiavi[it] }
-        val poi = when (ordine) {
+        val poi = when (p.ordine) {
             Ordine.NOME -> nome
             Ordine.DATA -> compareByDescending<Voce> { it.data }.then(nome)
             Ordine.DIMENSIONE -> compareByDescending<Voce> { it.dimensione }.then(nome)
             Ordine.TIPO -> compareBy<Voce> { it.estensione }.then(nome)
         }
-        return v.sortedWith(compareByDescending<Voce> { it.cartella }.then(poi))
+        return v.sortedWith(compareByDescending<Voce> { it.cartella }.then(if (p.inverso) poi.reversed() else poi))
     }
 
     // Impostazioni
     fun scegliTema(t: Tema) { tema = t; pref.edit().putInt("tema", t.ordinal).apply() }
-    fun scegliOrdine(o: Ordine) { ordine = o; pref.edit().putInt("ordine", o.ordinal).apply(); aggiorna() }
+    /** Vale per la cartella aperta; scegliere di nuovo lo stesso ordine lo inverte. */
+    fun scegliOrdine(p: Pannello, o: Ordine) {
+        p.inverso = p.ordine == o && !p.inverso
+        p.ordine = o
+        p.cartella?.let { ordini.edit().putInt(it, o.ordinal * 2 + if (p.inverso) 1 else 0).apply() }
+        aggiorna()
+    }
     fun cambiaNascosti() { nascosti = !nascosti; pref.edit().putBoolean("nascosti", nascosti).apply(); aggiorna() }
     fun cambiaDue() { dueInVerticale = !dueInVerticale; pref.edit().putBoolean("due", dueInVerticale).apply() }
-    fun salvaDivisione() { pref.edit().putFloat("divisione", divisione).apply() }
-    fun cambiaGriglia(p: Pannello) {
-        p.griglia = !p.griglia
+    fun salvaDivisione() { pref.edit().putFloat("divisione", divisione).putFloat("divisioneV", divisioneV).apply() }
+    fun scegliGriglia(p: Pannello, si: Boolean) {
+        p.griglia = si
         p.cartella?.let { viste.edit().putBoolean(it, p.griglia).apply() }
     }
 

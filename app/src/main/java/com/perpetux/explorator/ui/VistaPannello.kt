@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
@@ -76,7 +78,7 @@ private fun icona(v: Voce) = when {
 private fun conAnteprima(v: Voce) = !v.cartella && (v.estensione in IMMAGINI || v.estensione in VIDEO)
 
 @Composable
-fun VistaPannello(m: Modello, p: Pannello, due: Boolean, mod: Modifier) {
+fun VistaPannello(m: Modello, p: Pannello, due: Boolean, fondo: Dp, mod: Modifier) {
     val c = LocalColori.current
     val attivo = m.attivo == p.numero
     val cartella = p.cartella
@@ -93,9 +95,9 @@ fun VistaPannello(m: Modello, p: Pannello, due: Boolean, mod: Modifier) {
             .destinazione(m, "pannello${p.numero}", cartella)
             .border(if (sopra) 3.dp else 0.dp, if (sopra) c.segno else c.sfondo.copy(alpha = 0f)),
     ) {
-        if (due) Box(Modifier.fillMaxWidth().height(3.dp).background(if (attivo) c.segno else c.sfondo))
-        if (cartella == null) Fonti(m, p) else {
-            Testata(m, p, cartella)
+        val vivo = !due || attivo
+        if (cartella == null) Fonti(m, p, vivo, fondo) else {
+            Testata(m, p, cartella, vivo)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val vuoto = when {
                     p.carica -> null
@@ -105,24 +107,31 @@ fun VistaPannello(m: Modello, p: Pannello, due: Boolean, mod: Modifier) {
                 }
                 if (p.carica) CircularProgressIndicator(Modifier.align(Alignment.Center), color = c.segno)
                 if (vuoto != null) Text(stringResource(vuoto), Modifier.align(Alignment.Center), color = c.secondario)
-                if (p.voci.isNotEmpty()) Voci(m, p, cartella)
+                if (p.voci.isNotEmpty()) Voci(m, p, cartella, fondo)
             }
         }
     }
 }
 
+/** Nella griglia le cartelle sono tessere basse e larghe, i file quadrati: due misure sulla stessa griglia. */
 @Composable
-private fun Voci(m: Modello, p: Pannello, cartella: String) {
+private fun Voci(m: Modello, p: Pannello, cartella: String, fondo: Dp) = BoxWithConstraints {
+    val perFile = (maxWidth / 112.dp).toInt().coerceAtLeast(2)
+    val perCartella = (maxWidth / 165.dp).toInt().coerceAtLeast(1)
+    val spazio = if (p.griglia) 6.dp else 0.dp
     LazyVerticalGrid(
-        if (p.griglia) GridCells.Adaptive(104.dp) else GridCells.Fixed(1),
+        GridCells.Fixed(if (p.griglia) perFile * perCartella else 1),
         state = p.scorrimento(cartella),
-        contentPadding = if (p.griglia) PaddingValues(4.dp) else PaddingValues(bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(if (p.griglia) 4.dp else 0.dp),
+        contentPadding = if (p.griglia) PaddingValues(start = 10.dp, end = 10.dp, top = 2.dp, bottom = fondo) else PaddingValues(bottom = fondo),
+        horizontalArrangement = Arrangement.spacedBy(spazio),
+        verticalArrangement = Arrangement.spacedBy(spazio),
     ) {
-        items(p.voci, key = { it.percorso }, contentType = { p.griglia }) { v ->
+        items(
+            p.voci, key = { it.percorso }, contentType = { if (!p.griglia) 0 else if (it.cartella) 1 else 2 },
+            span = { GridItemSpan(if (!p.griglia) 1 else if (it.cartella) perFile else perCartella) },
+        ) { v ->
             val gesti = Modifier.gesti(m, p, v)
-            if (p.griglia) Riquadro(m, p, v, gesti) else Riga(m, p, v, gesti)
+            if (!p.griglia) Riga(m, p, v, gesti) else if (v.cartella) Tessera(m, p, v, gesti) else Riquadro(p, v, gesti)
         }
     }
 }
@@ -212,7 +221,7 @@ private fun Riga(m: Modello, p: Pannello, v: Voce, gesti: Modifier) {
 }
 
 @Composable
-private fun sotto(m: Modello, p: Pannello, v: Voce): String {
+private fun sotto(m: Modello, p: Pannello, v: Voce, breve: Boolean = false): String {
     if (!p.cerca.isNullOrBlank()) return File(v.percorso).parent.orEmpty().removePrefix(p.cartella.orEmpty()).ifEmpty { "/" }
     val contesto = LocalContext.current
     val data = remember(v.data) {
@@ -222,19 +231,58 @@ private fun sotto(m: Modello, p: Pannello, v: Voce): String {
     val n by produceState(-1, v, m.nascosti) {
         value = withContext(Dispatchers.IO) { File(v.percorso).list()?.count { m.nascosti || !it.startsWith(".") } ?: -1 }
     }
-    return if (n < 0) data else m.plurale(R.plurals.elementi, n) + " · " + data
+    return if (n < 0) data else m.plurale(R.plurals.elementi, n) + if (breve) "" else " · $data"
+}
+
+/** Permette di andare a capo dopo trattini e trattini bassi, e tra minuscola e maiuscola, mai a metà parola. */
+private fun acapo(nome: String) = nome.replace(Regex("(?<=[_-])|(?<=\\p{Ll})(?=\\p{Lu})|(?=\\.[^.]{1,5}$)"), "\u200B")
+
+@Composable
+private fun Spunta(mod: Modifier = Modifier) {
+    val c = LocalColori.current
+    Icon(
+        Icone.spunta, stringResource(R.string.selezionato),
+        mod.size(26.dp).background(c.accento, CircleShape).border(2.dp, Scuro.sfondo, CircleShape).padding(5.dp),
+        tint = c.suAccento,
+    )
 }
 
 @Composable
-private fun Riquadro(m: Modello, p: Pannello, v: Voce, gesti: Modifier) {
+private fun Tessera(m: Modello, p: Pannello, v: Voce, gesti: Modifier) {
     val c = LocalColori.current
     val scelto = v.percorso in p.selezione
-    val forma = RoundedCornerShape(6.dp)
+    val forma = RoundedCornerShape(14.dp)
+    Row(
+        // La forma ritaglia anche l'effetto del tocco, quindi sta prima dei gesti.
+        Modifier.clip(forma).then(gesti).background(if (evidenzia(m, v)) c.accento.copy(alpha = .45f) else c.superficie)
+            .border(2.dp, if (scelto) c.segno else c.superficie.copy(alpha = 0f), forma)
+            .fillMaxWidth().height(62.dp).padding(start = 12.dp, end = 10.dp),
+        Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+    ) {
+        if (scelto) Spunta() else Segno(v, 28.dp)
+        Column(Modifier.weight(1f)) {
+            Text(v.nome, color = c.testo, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            Text(sotto(m, p, v, breve = true), color = c.secondario, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun Riquadro(p: Pannello, v: Voce, gesti: Modifier) {
+    val c = LocalColori.current
+    val scelto = v.percorso in p.selezione
+    val forma = RoundedCornerShape(12.dp)
     val foto = conAnteprima(v)
-    Box(gesti.aspectRatio(1f).clip(forma).background(if (evidenzia(m, v)) c.accento.copy(alpha = .45f) else c.superficie)) {
-        if (foto) Anteprima(v, Modifier.fillMaxSize()) else Column(Modifier.fillMaxSize().padding(10.dp), Arrangement.SpaceBetween) {
-            Icon(icona(v), null, Modifier.size(26.dp), tint = c.segno)
-            Text(v.nome, color = c.testo, fontSize = 12.5.sp, lineHeight = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    Box(Modifier.clip(forma).then(gesti).aspectRatio(1f).background(c.superficie)) {
+        if (foto) Anteprima(v, Modifier.fillMaxSize()) else Column(Modifier.fillMaxSize().padding(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Segno(v, 26.dp)
+                if (!scelto && v.estensione.length in 1..5) Text(
+                    v.estensione.uppercase(), color = c.segno, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Text(acapo(v.nome), color = c.testo, fontSize = 12.5.sp, lineHeight = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         if (foto && v.estensione in VIDEO) Icon(
             Icone.riprendi, null,
@@ -243,22 +291,26 @@ private fun Riquadro(m: Modello, p: Pannello, v: Voce, gesti: Modifier) {
         )
         if (scelto) {
             // Doppio bordo: si vede su qualsiasi foto, anche arancione.
-            Box(Modifier.matchParentSize().border(4.dp, c.accento, forma).padding(4.dp).border(2.dp, Scuro.sfondo, RoundedCornerShape(3.dp)))
-            Icon(
-                Icone.spunta, stringResource(R.string.selezionato),
-                Modifier.align(Alignment.TopEnd).padding(9.dp).size(26.dp).background(c.accento, CircleShape)
-                    .border(2.dp, Scuro.sfondo, CircleShape).padding(5.dp),
-                tint = c.suAccento,
-            )
+            Box(Modifier.matchParentSize().border(4.dp, c.accento, forma).padding(4.dp).border(2.dp, Scuro.sfondo, RoundedCornerShape(8.dp)))
+            Spunta(Modifier.align(Alignment.TopEnd).padding(9.dp))
         }
+    }
+}
+
+/** Icona del tipo; la cartella è piena, così si distingue subito dai file. */
+@Composable
+private fun Segno(v: Voce, misura: Dp) {
+    val c = LocalColori.current
+    Box {
+        if (v.cartella) Icon(Icone.cartPiena, null, Modifier.size(misura), tint = c.accento)
+        Icon(icona(v), null, Modifier.size(misura), tint = if (v.cartella && c == Scuro) c.sfondo.copy(alpha = 0f) else c.segno)
     }
 }
 
 @Composable
 fun Anteprima(v: Voce, mod: Modifier) {
-    val c = LocalColori.current
     val segno: @Composable () -> Unit = {
-        Box(Modifier.fillMaxSize(), Alignment.Center) { Icon(icona(v), null, Modifier.size(24.dp), tint = c.segno) }
+        Box(Modifier.fillMaxSize(), Alignment.Center) { Segno(v, 24.dp) }
     }
     if (conAnteprima(v)) SubcomposeAsyncImage(
         File(v.percorso), v.nome, mod, contentScale = ContentScale.Crop, loading = { segno() }, error = { segno() },
@@ -266,7 +318,7 @@ fun Anteprima(v: Voce, mod: Modifier) {
 }
 
 @Composable
-private fun Testata(m: Modello, p: Pannello, cartella: String) {
+private fun Testata(m: Modello, p: Pannello, cartella: String, vivo: Boolean) {
     val c = LocalColori.current
     val cerca = p.cerca
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 4.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -291,7 +343,7 @@ private fun Testata(m: Modello, p: Pannello, cartella: String) {
         Tasto(Icone.ind, stringResource(R.string.indietro)) { m.su(p) }
         Column(Modifier.weight(1f)) {
             Text(
-                if (radice) volume!!.nome else File(cartella).name, color = c.testo, fontFamily = Titoli,
+                if (radice) volume!!.nome else File(cartella).name, color = if (vivo) c.testo else c.secondario, fontFamily = Titoli,
                 fontWeight = FontWeight(680), fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             val genitore = File(cartella).parent.orEmpty()
@@ -301,7 +353,7 @@ private fun Testata(m: Modello, p: Pannello, cartella: String) {
                     radice || volume == null -> m.plurale(R.plurals.elementi, p.voci.size)
                     else -> volume.nome + genitore.removePrefix(volume.percorso)
                 },
-                color = c.secondario, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.StartEllipsis,
+                color = if (vivo) c.segno else c.secondario, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.StartEllipsis,
             )
         }
         Tasto(Icone.cerca, stringResource(R.string.cerca)) { m.cercaIn(p, "") }
@@ -310,14 +362,14 @@ private fun Testata(m: Modello, p: Pannello, cartella: String) {
 }
 
 @Composable
-private fun Fonti(m: Modello, p: Pannello) {
+private fun Fonti(m: Modello, p: Pannello, vivo: Boolean, fondo: Dp) {
     val c = LocalColori.current
     val contesto = LocalContext.current
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 18.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.sorgenti), Modifier.weight(1f), color = c.testo, fontFamily = Titoli, fontWeight = FontWeight(680), fontSize = 25.sp)
+        Text(stringResource(R.string.sorgenti), Modifier.weight(1f), color = if (vivo) c.testo else c.secondario, fontFamily = Titoli, fontWeight = FontWeight(680), fontSize = 25.sp)
         MenuPannello(m, p)
     }
-    LazyColumn(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    LazyColumn(contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = fondo), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         items(m.luoghi, key = { it.percorso }) { l ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(c.superficie)
