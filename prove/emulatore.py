@@ -96,6 +96,9 @@ sh(f'rm -rf {R}; mkdir -p {R}/partenza/interna {R}/arrivo /sdcard/DCIM/Camera; c
 for i in range(8):
     if os.path.exists(f'/tmp/foto{i}.png'):
         adb('push', f'/tmp/foto{i}.png', f'/sdcard/DCIM/Camera/IMG_2026122{i}_0932.png')
+# L'app deve vedere proprio questi file: se la preparazione è incompleta lo si scopre subito.
+print(sh(f'ls -lR {R}; df -h /sdcard'))
+print(sh(f'appops get {PKG} MANAGE_EXTERNAL_STORAGE'))
 sh('wm user-rotation lock 0; cmd uimode night no')
 adb('logcat', '-c')
 sh(f'am start -n {PKG}/.MainActivity')
@@ -346,7 +349,6 @@ foto('26-aspetto-scuro')
 tocca('Italiano')
 time.sleep(3)
 trova('Lingua')
-tocca('Indietro')
 esiti.append(True)
 print('OK  lingua')
 foto('27-aspetto-italiano')
