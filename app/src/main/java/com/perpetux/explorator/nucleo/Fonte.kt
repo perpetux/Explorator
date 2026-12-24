@@ -37,4 +37,8 @@ interface Fonte {
     fun elimina(percorso: String)
     /** Spostamento immediato, senza ricopiare i dati. False se la fonte non può farlo: si copia. */
     fun spostaDiretto(percorso: String, cartella: String, nome: String): Boolean = false
+    /** Mette nel cestino e restituisce ciò che serve a ripristinare; nullo se la fonte non ha un cestino. */
+    fun cestina(percorso: String): String? = null
+    /** Byte liberi dove sta [cartella], nullo se non si sa. */
+    fun spazio(cartella: String): Long? = null
 }

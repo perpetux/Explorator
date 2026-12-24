@@ -80,6 +80,37 @@
     <string name="segnala">Report a problem</string>
     <string name="accesso_file">File access</string>
     <string name="notifiche">Notifications</string>
+    <string name="annulla_azione">Undo</string>
+    <string name="cestino">Trash</string>
+    <string name="cestino_vuoto">Trash is empty</string>
+    <string name="svuota">Empty trash</string>
+    <string name="recupera">Restore</string>
+    <string name="usa_cestino">Use trash</string>
+    <string name="svuota_dopo">Empty automatically after</string>
+    <string name="mai">Never</string>
+    <string name="spento">Off</string>
+    <string name="apri_cestino">Open trash</string>
+    <string name="riprova">Retry</string>
+    <string name="mancano">%1$s more needed</string>
+    <string name="non_trovato">Not found</string>
+    <string name="spazio_finito">Not enough space</string>
+    <string name="negato">Access denied</string>
+    <string name="troppo_grande">File too large for this storage</string>
+    <string name="dentro_se_stessa">Folder into itself</string>
+    <string name="dettagli">Details</string>
+    <string name="contenuto">Contains</string>
+    <string name="modificato">Modified</string>
+    <string name="percorso">Path</string>
+    <string name="copia_percorso">Copy path</string>
+    <string name="aggiungi_preferito">Add to favorites</string>
+    <string name="togli_preferito">Remove from favorites</string>
+    <string name="sposta_su">Move up</string>
+    <string name="sposta_giu">Move down</string>
+    <string name="cerca_aggiornamenti">Check for updates</string>
+    <string name="cerco">Checking…</string>
+    <string name="aggiornata">Up to date</string>
+    <string name="senza_rete">Not reachable</string>
+    <string name="installa">Install update</string>
     <plurals name="elementi">
         <item quantity="one">%d item</item>
         <item quantity="other">%d items</item>
@@ -103,5 +134,21 @@
     <plurals name="cartelle">
         <item quantity="one">%d folder</item>
         <item quantity="other">%d folders</item>
+    </plurals>
+    <plurals name="nel_cestino">
+        <item quantity="one">%d item in trash</item>
+        <item quantity="other">%d items in trash</item>
+    </plurals>
+    <plurals name="ripristinati">
+        <item quantity="one">%d item restored</item>
+        <item quantity="other">%d items restored</item>
+    </plurals>
+    <plurals name="n_file">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <plurals name="giorni">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
     </plurals>
 </resources>

@@ -1,8 +1,11 @@
 package com.perpetux.explorator.nucleo
 
+import java.io.FileNotFoundException
 import java.io.IOException
+import java.nio.file.AccessDeniedException
+import java.nio.file.NoSuchFileException
 
-enum class Azione { COPIA, SPOSTA, ELIMINA }
+enum class Azione { COPIA, SPOSTA, CESTINA, ELIMINA }
 enum class Conflitto { SOSTITUISCI, TIENI_ENTRAMBI, SALTA }
 
 data class Richiesta(
@@ -22,7 +25,33 @@ data class Avanzamento(
     val fileTotali: Int = 0,
 )
 
-data class Esito(val errori: List<String>, val toccati: List<String>)
+enum class Motivo { SPARITO, SPAZIO, NEGATO, TROPPO_GRANDE, DENTRO_SE_STESSA, ALTRO }
+
+/** [cartella] è dove il file doveva arrivare, per poter riprovare solo quello. */
+data class Errore(val percorso: String, val motivo: Motivo, val cartella: String = "")
+
+/** [mancano]: byte che non ci stanno; in quel caso non è stato copiato niente. */
+data class Esito(
+    val errori: List<Errore>, val toccati: List<String> = emptyList(), val cestinati: List<String> = emptyList(), val mancano: Long = 0,
+)
+
+fun motivo(e: IOException): Motivo {
+    val t = e.message.orEmpty()
+    return when {
+        "ENOSPC" in t || "No space left" in t -> Motivo.SPAZIO
+        "EFBIG" in t || "File too large" in t -> Motivo.TROPPO_GRANDE
+        e is AccessDeniedException || "EACCES" in t || "EPERM" in t || "ermission denied" in t || "not permitted" in t -> Motivo.NEGATO
+        e is NoSuchFileException || e is FileNotFoundException -> Motivo.SPARITO
+        else -> Motivo.ALTRO
+    }
+}
+
+/** Richieste che rifanno solo ciò che non è riuscito. */
+fun Richiesta.riprova(errori: List<Errore>): List<Richiesta> = when (azione) {
+    Azione.COPIA -> errori.groupBy { it.cartella.ifEmpty { cartella } }.map { (c, e) -> copy(percorsi = e.map { it.percorso }, cartella = c) }
+    // Negli altri casi ciò che è riuscito non c'è più: basta ripetere le voci scelte che hanno ancora qualcosa dentro.
+    else -> listOf(copy(percorsi = percorsi.filter { p -> errori.any { (it.percorso + "/").startsWith("$p/") } }))
+}
 
 /**
  * Esegue una richiesta. Un file rimasto indietro non ferma gli altri e finisce negli errori.
@@ -34,30 +63,37 @@ class Motore(
     private val respiro: suspend () -> Unit,
     private val avanza: (Avanzamento) -> Unit,
 ) {
-    private val errori = mutableListOf<String>()
+    private val errori = mutableListOf<Errore>()
     private val toccati = mutableListOf<String>()
+    private val cestinati = mutableListOf<String>()
     private var a = Avanzamento()
+    private var serve = 0L
+    private var picco = 0L
 
     /** Ciò che è già stato fatto, utile anche se l'operazione viene annullata a metà. */
-    val toccatiFinora: List<String> get() = toccati
+    val finora: Esito get() = Esito(errori.toList(), toccati.toList(), cestinati.toList())
 
     suspend fun esegui(): Esito {
-        val radici = r.percorsi.mapNotNull { p -> r.origine.voce(p) ?: null.also { errori += p } }
-        if (r.azione == Azione.ELIMINA) {
+        val radici = r.percorsi.mapNotNull { p -> r.origine.voce(p) ?: null.also { errori += Errore(p, Motivo.SPARITO, r.cartella) } }
+        if (r.azione == Azione.ELIMINA || r.azione == Azione.CESTINA) {
             a = a.copy(fileTotali = radici.size)
             for (v in radici) {
                 segna(v.nome)
-                if (elimina(v)) toccati += v.percorso
+                if (if (r.azione == Azione.CESTINA) cestina(v) else elimina(v)) toccati += v.percorso
                 a = a.copy(file = a.file + 1)
             }
             avanza(a)
-            return Esito(errori, toccati)
+            return finora
         }
         val daCopiare = radici.filter { v -> !(r.azione == Azione.SPOSTA && (giaLi(v) || diretto(v))) }
-        for (v in daCopiare) misura(v)
+        for (v in daCopiare) misura(v, r.cartella)
+        val libero = r.arrivo.spazio(r.cartella)
+        if (libero != null && serve + picco > libero) {
+            return finora.copy(errori = errori + daCopiare.map { Errore(it.percorso, Motivo.SPAZIO, r.cartella) }, mancano = serve + picco - libero)
+        }
         for (v in daCopiare) copia(v, r.cartella, inRadice = true)
         avanza(a)
-        return Esito(errori, toccati)
+        return finora
     }
 
     private val stessaFonte get() = r.origine === r.arrivo
@@ -76,14 +112,23 @@ class Motore(
         return true
     }
 
-    private suspend fun misura(v: Voce) {
+    /** [cartella] è dove arriverà [v], nulla se non esiste ancora e quindi non può contenere doppioni. */
+    private suspend fun misura(v: Voce, cartella: String?) {
         respiro()
+        val esistente = cartella?.let { r.arrivo.voce(r.arrivo.figlio(it, v.nome)) }
         if (!v.cartella) {
+            val d = maxOf(0, v.dimensione)
+            when {
+                esistente == null || esistente.cartella || r.conflitto == Conflitto.TIENI_ENTRAMBI -> serve += d
+                // Il vecchio file resta finché il nuovo non è completo.
+                r.conflitto == Conflitto.SOSTITUISCI -> { serve += maxOf(0, d - esistente.dimensione); picco = maxOf(picco, minOf(d, esistente.dimensione)) }
+                else -> Unit
+            }
             a = a.copy(totale = a.totale + maxOf(0, v.dimensione), fileTotali = a.fileTotali + 1)
         } else if (!dentroSeStessa(v)) {
             // Un errore qui si ripresenta, e si segnala, durante la copia.
             val figli = try { r.origine.elenca(v.percorso) } catch (_: IOException) { emptyList() }
-            for (f in figli) misura(f)
+            for (f in figli) misura(f, esistente?.takeIf { it.cartella }?.percorso)
         }
     }
 
@@ -92,7 +137,10 @@ class Motore(
         respiro()
         segna(v.nome)
         try {
-            if (inRadice && dentroSeStessa(v)) throw IOException(v.percorso)
+            if (inRadice && dentroSeStessa(v)) {
+                errori += Errore(v.percorso, Motivo.DENTRO_SE_STESSA, cartella)
+                return false
+            }
             val bersaglio = r.arrivo.figlio(cartella, v.nome)
             val esistente = r.arrivo.voce(bersaglio)
             val seStesso = stessaFonte && bersaglio == v.percorso
@@ -125,7 +173,7 @@ class Motore(
             a = a.copy(file = a.file + 1)
             return true
         } catch (e: IOException) {
-            errori += v.percorso
+            errori += Errore(v.percorso, motivo(e), cartella)
             return false
         }
     }
@@ -172,6 +220,17 @@ class Motore(
         }
     }
 
+    private suspend fun cestina(v: Voce): Boolean {
+        respiro()
+        return try {
+            cestinati += r.origine.cestina(v.percorso) ?: throw IOException(v.percorso)
+            true
+        } catch (e: IOException) {
+            errori += Errore(v.percorso, motivo(e))
+            false
+        }
+    }
+
     private suspend fun elimina(v: Voce): Boolean {
         respiro()
         return try {
@@ -180,7 +239,7 @@ class Motore(
             if (tutto) r.origine.elimina(v.percorso)
             tutto
         } catch (e: IOException) {
-            errori += v.percorso
+            errori += Errore(v.percorso, motivo(e))
             false
         }
     }

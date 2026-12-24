@@ -31,11 +31,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.perpetux.explorator.Aggiornamento
 import com.perpetux.explorator.BuildConfig
 import com.perpetux.explorator.Modello
+import com.perpetux.explorator.Nuova
 import com.perpetux.explorator.R
 import com.perpetux.explorator.Sezione
 import com.perpetux.explorator.Tema
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private const val CODICE = "https://github.com/perpetux/Explorator"
 
@@ -45,6 +49,7 @@ private val Sezione.titolo
         Sezione.CARTELLE -> R.string.elenchi
         Sezione.PANNELLI -> R.string.pannelli
         Sezione.TRASFERIMENTI -> R.string.copia_sposta
+        Sezione.CESTINO -> R.string.cestino
         Sezione.INFORMAZIONI -> R.string.informazioni
     }
 
@@ -54,11 +59,13 @@ private val Sezione.icona: ImageVector
         Sezione.CARTELLE -> Icone.griglia
         Sezione.PANNELLI -> Icone.due
         Sezione.TRASFERIMENTI -> Icone.copia
+        Sezione.CESTINO -> Icone.cest
         Sezione.INFORMAZIONI -> Icone.info
     }
 
 private val temi = listOf(R.string.tema_sistema, R.string.tema_chiaro, R.string.tema_scuro)
 private val misure = listOf(R.string.piccola, R.string.media, R.string.grande)
+private val giorni = listOf(0, 7, 30)
 private val rilasci = listOf(R.string.chiedi, R.string.copia, R.string.sposta)
 private val conflitti = listOf(R.string.chiedi, R.string.tieni_entrambi, R.string.salta)
 
@@ -107,6 +114,9 @@ private fun Sezioni(m: Modello, aperta: Sezione?) {
             )
             Sezione.PANNELLI -> listOf(if (m.dueInVerticale) si else stringResource(R.string.un_pannello))
             Sezione.TRASFERIMENTI -> listOf(stringResource(rilasci[m.alRilascio]), stringResource(conflitti[m.seEsiste])).distinct()
+            Sezione.CESTINO -> listOf(
+                if (!m.usaCestino) stringResource(R.string.spento) else if (m.giorniCestino == 0) stringResource(R.string.mai) else m.plurale(R.plurals.giorni, m.giorniCestino),
+            )
             Sezione.INFORMAZIONI -> listOf(BuildConfig.VERSION_NAME)
         }
         val qui = s == aperta
@@ -139,6 +149,12 @@ private fun Contenuto(m: Modello, s: Sezione) = when (s) {
     Sezione.TRASFERIMENTI -> Riquadro {
         Scelte(R.string.al_rilascio, rilasci, m.alRilascio, m::scegliRilascio)
         Scelte(R.string.se_esiste, conflitti, m.seEsiste, m::scegliSeEsiste)
+    }
+    Sezione.CESTINO -> Riquadro {
+        Interruttore(R.string.usa_cestino, m.usaCestino) { m.cambiaCestino() }
+        Etichetta(R.string.svuota_dopo)
+        Fila { for (g in giorni) Opzione(if (g == 0) stringResource(R.string.mai) else m.plurale(R.plurals.giorni, g), m.giorniCestino == g) { m.scegliGiorniCestino(g) } }
+        Azione(R.string.apri_cestino, m.plurale(R.plurals.elementi, m.cestinati.size)) { m.chiudiImpostazioni(); m.apriCestino() }
     }
     Sezione.INFORMAZIONI -> Informazioni()
 }
@@ -191,6 +207,7 @@ private fun Informazioni() {
     fun apri(i: Intent) { try { contesto.startActivity(i) } catch (_: Exception) {} }
     fun pagina(u: String) = apri(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
     val app = Uri.parse("package:${BuildConfig.APPLICATION_ID}")
+    Aggiorna()
     Riquadro {
         Azione(R.string.versione, "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})") { pagina("$CODICE/releases") }
         Azione(R.string.codice, "GitHub") { pagina(CODICE) }
@@ -201,6 +218,38 @@ private fun Informazioni() {
         if (Build.VERSION.SDK_INT >= 30) Azione(R.string.accesso_file) { apri(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, app)) }
         Azione(R.string.notifiche) {
             apri(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, BuildConfig.APPLICATION_ID))
+        }
+    }
+}
+
+/** Un tocco cerca, il secondo scarica e installa. */
+@Composable
+private fun Aggiorna() {
+    val contesto = LocalContext.current
+    val ambito = rememberCoroutineScope()
+    var stato by remember { mutableStateOf<String?>(null) }
+    var nuova by remember { mutableStateOf<Nuova?>(null) }
+    var occupato by remember { mutableStateOf(false) }
+    val cerco = stringResource(R.string.cerco)
+    val aggiornata = stringResource(R.string.aggiornata)
+    val errore = stringResource(R.string.senza_rete)
+    fun lancia(cosa: suspend () -> Unit) {
+        if (occupato) return
+        occupato = true
+        ambito.launch {
+            try { cosa() } catch (e: CancellationException) { throw e } catch (_: Exception) { stato = errore } finally { occupato = false }
+        }
+    }
+    Riquadro {
+        val n = nuova
+        if (n == null) Azione(R.string.cerca_aggiornamenti, stato.orEmpty(), attiva = !occupato) {
+            lancia { stato = cerco; nuova = Aggiornamento.cerca(); stato = if (nuova == null) aggiornata else null }
+        } else Azione(R.string.installa, stato ?: "${n.versione} (${n.build})", attiva = !occupato) {
+            lancia {
+                val f = Aggiornamento.scarica(contesto, n) { stato = "${(it * 100).toInt()}%" }
+                stato = null
+                Aggiornamento.installa(contesto, f)
+            }
         }
     }
 }

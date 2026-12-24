@@ -6,6 +6,7 @@ import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -21,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -45,6 +48,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -54,10 +58,12 @@ import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import coil.request.videoFrameOption
 import coil.request.videoFramePercent
+import com.perpetux.explorator.Luogo
 import com.perpetux.explorator.Modello
 import com.perpetux.explorator.Pannello
 import com.perpetux.explorator.R
 import com.perpetux.explorator.Trascinamento
+import com.perpetux.explorator.locale.Cestino
 import com.perpetux.explorator.nucleo.Voce
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -246,7 +252,7 @@ private fun sotto(m: Modello, p: Pannello, v: Voce, breve: Boolean = false): Str
     }
     if (!v.cartella) return Formatter.formatShortFileSize(contesto, v.dimensione) + " · " + data
     val n by produceState(-1, v, m.nascosti) {
-        value = withContext(Dispatchers.IO) { File(v.percorso).list()?.count { m.nascosti || !it.startsWith(".") } ?: -1 }
+        value = withContext(Dispatchers.IO) { File(v.percorso).list()?.count { it != Cestino.NOME && (m.nascosti || !it.startsWith(".")) } ?: -1 }
     }
     return if (n < 0) data else m.plurale(R.plurals.elementi, n) + if (breve) "" else " · $data"
 }
@@ -376,8 +382,15 @@ private fun Testata(m: Modello, p: Pannello, cartella: String, vivo: Boolean) = 
         }
         val volume = m.volume(cartella)
         val radice = volume?.percorso == cartella
-        Tasto(Icone.ind, stringResource(R.string.indietro)) { m.su(p) }
-        Column(Modifier.weight(1f)) {
+        val scelta = p.selezione.isNotEmpty()
+        if (scelta) Tasto(Icone.chiudi, stringResource(R.string.chiudi)) { p.selezione = emptySet() }
+        else Tasto(Icone.ind, stringResource(R.string.indietro)) { m.su(p) }
+        var percorso by remember { mutableStateOf(false) }
+        Column(
+            Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                .clickable(!scelta, stringResource(R.string.percorso), Role.Button) { percorso = true }.padding(vertical = 4.dp),
+        ) {
+            Percorso(m, p, cartella, percorso) { percorso = false }
             Text(
                 if (radice) volume!!.nome else File(cartella).name, color = if (vivo) c.testo else c.secondario, fontFamily = Titoli,
                 fontWeight = FontWeight(680), fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -392,6 +405,13 @@ private fun Testata(m: Modello, p: Pannello, cartella: String, vivo: Boolean) = 
                 color = if (vivo) c.segno else c.secondario, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.StartEllipsis,
             )
         }
+        if (scelta) {
+            var dettagli by remember { mutableStateOf<List<Voce>?>(null) }
+            Tasto(Icone.tutto, stringResource(R.string.seleziona_tutto)) { p.selezione = p.voci.mapTo(HashSet()) { it.percorso } }
+            Tasto(Icone.info, stringResource(R.string.dettagli)) { dettagli = p.voci.filter { it.percorso in p.selezione } }
+            dettagli?.let { FoglioDettagli(m, it) { dettagli = null } }
+            return@Row
+        }
         Tasto(Icone.cerca, stringResource(R.string.cerca)) { m.cercaIn(p, "") }
         // Il tasto mostra la vista a cui si passa.
         if (!stretta) Tasto(
@@ -401,10 +421,32 @@ private fun Testata(m: Modello, p: Pannello, cartella: String, vivo: Boolean) = 
     }
 }
 
+/** Le cartelle attraversate, una per riga: si toccano meglio dei pezzi di una scritta piccola. */
+@Composable
+private fun Percorso(m: Modello, p: Pannello, cartella: String, aperto: Boolean, chiudi: () -> Unit) {
+    val c = LocalColori.current
+    val contesto = LocalContext.current
+    DropdownMenu(aperto, chiudi, containerColor = c.superficie) {
+        m.antenati(cartella).forEachIndexed { i, x ->
+            DropdownMenuItem(
+                { Text(if (i == 0) m.leggibile(x) else File(x).name, color = if (x == cartella) c.segno else c.testo, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
+                { chiudi(); if (x != cartella) m.vai(p, x) }, Modifier.padding(start = (i.coerceAtMost(6) * 10).dp),
+                leadingIcon = { Icon(if (i == 0) m.volume(x)?.icona ?: Icone.cart else Icone.cart, null, Modifier.size(20.dp), tint = c.segno) },
+            )
+        }
+        DropdownMenuItem(
+            { Text(stringResource(R.string.copia_percorso), color = c.testo) }, { chiudi(); m.copiaTesto(contesto, cartella) },
+            leadingIcon = { Icon(Icone.copia, null, Modifier.size(20.dp), tint = c.segno) },
+        )
+    }
+}
+
 @Composable
 private fun Fonti(m: Modello, p: Pannello, vivo: Boolean, fondo: Dp) {
     val c = LocalColori.current
     val contesto = LocalContext.current
+    var preferito by remember { mutableStateOf<Luogo?>(null) }
+    preferito?.let { FoglioPreferito(m, it) { preferito = null } }
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 18.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.sorgenti), Modifier.weight(1f), color = if (vivo) c.testo else c.secondario, fontFamily = Titoli, fontWeight = FontWeight(680), fontSize = 25.sp)
         Tasto(Icone.imp, stringResource(R.string.impostazioni)) { m.apriImpostazioni() }
@@ -413,7 +455,7 @@ private fun Fonti(m: Modello, p: Pannello, vivo: Boolean, fondo: Dp) {
         items(m.luoghi, key = { it.percorso }) { l ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(c.superficie)
-                    .clickable { m.vai(p, l.percorso) }.padding(16.dp),
+                    .combinedClickable(onLongClick = if (l.preferito) ({ preferito = l }) else null) { m.vai(p, l.percorso) }.padding(16.dp),
                 Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
             ) {
                 Icon(l.icona, null, Modifier.size(26.dp), tint = c.segno)
@@ -428,6 +470,16 @@ private fun Fonti(m: Modello, p: Pannello, vivo: Boolean, fondo: Dp) {
                         Progresso(usato.toFloat() / l.totale, Modifier.padding(top = 9.dp))
                     }
                 }
+            }
+        }
+        item("cestino") {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(c.superficie).clickable { m.apriCestino() }.padding(16.dp),
+                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+            ) {
+                Icon(Icone.cest, null, Modifier.size(26.dp), tint = c.segno)
+                Text(stringResource(R.string.cestino), Modifier.weight(1f), color = c.testo, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                if (m.cestinati.isNotEmpty()) Text("${m.cestinati.size}", color = c.secondario, fontSize = 15.sp)
             }
         }
     }

@@ -43,6 +43,8 @@ object Icone {
     val aspetto = icona("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 3v18M12 7.500h7.500M12 12h9M12 16.500h7.500")
     val info = icona("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5.500M12 7.500h.01")
     val avanti = icona("M9 6l6 6-6 6")
+    val stella = icona("M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900L12 16.900l-5.200 2.800 1-5.900L3.500 9.700l5.900-.8z")
+    val ripristina = icona("M5 9h9a5 5 0 0 1 0 10H8M8.500 5.500 5 9l3.500 3.500")
     val piu = icona("M12 5v14M5 12h14")
     val copia = icona("M8 8h12v12H8zM16 8V4H4v12h4")
     val sposta = icona("M4 12h15M13 6l6 6-6 6")

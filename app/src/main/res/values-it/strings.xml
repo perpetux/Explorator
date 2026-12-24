@@ -79,6 +79,37 @@
     <string name="segnala">Segnala un problema</string>
     <string name="accesso_file">Accesso ai file</string>
     <string name="notifiche">Notifiche</string>
+    <string name="annulla_azione">Annulla</string>
+    <string name="cestino">Cestino</string>
+    <string name="cestino_vuoto">Cestino vuoto</string>
+    <string name="svuota">Svuota</string>
+    <string name="recupera">Ripristina</string>
+    <string name="usa_cestino">Usa il cestino</string>
+    <string name="svuota_dopo">Svuota automaticamente dopo</string>
+    <string name="mai">Mai</string>
+    <string name="spento">Spento</string>
+    <string name="apri_cestino">Apri il cestino</string>
+    <string name="riprova">Riprova</string>
+    <string name="mancano">Mancano %1$s</string>
+    <string name="non_trovato">Non trovato</string>
+    <string name="spazio_finito">Spazio insufficiente</string>
+    <string name="negato">Accesso negato</string>
+    <string name="troppo_grande">File troppo grande per questa memoria</string>
+    <string name="dentro_se_stessa">Cartella dentro se stessa</string>
+    <string name="dettagli">Dettagli</string>
+    <string name="contenuto">Contiene</string>
+    <string name="modificato">Modificato</string>
+    <string name="percorso">Percorso</string>
+    <string name="copia_percorso">Copia percorso</string>
+    <string name="aggiungi_preferito">Aggiungi ai preferiti</string>
+    <string name="togli_preferito">Togli dai preferiti</string>
+    <string name="sposta_su">Sposta su</string>
+    <string name="sposta_giu">Sposta giù</string>
+    <string name="cerca_aggiornamenti">Cerca aggiornamenti</string>
+    <string name="cerco">Cerco…</string>
+    <string name="aggiornata">Aggiornata</string>
+    <string name="senza_rete">Non raggiungibile</string>
+    <string name="installa">Installa aggiornamento</string>
     <plurals name="elementi">
         <item quantity="one">%d elemento</item>
         <item quantity="many">%d elementi</item>
@@ -108,5 +139,25 @@
         <item quantity="one">%d cartella</item>
         <item quantity="many">%d cartelle</item>
         <item quantity="other">%d cartelle</item>
+    </plurals>
+    <plurals name="nel_cestino">
+        <item quantity="one">%d elemento nel cestino</item>
+        <item quantity="many">%d elementi nel cestino</item>
+        <item quantity="other">%d elementi nel cestino</item>
+    </plurals>
+    <plurals name="ripristinati">
+        <item quantity="one">%d elemento ripristinato</item>
+        <item quantity="many">%d elementi ripristinati</item>
+        <item quantity="other">%d elementi ripristinati</item>
+    </plurals>
+    <plurals name="n_file">
+        <item quantity="one">%d file</item>
+        <item quantity="many">%d file</item>
+        <item quantity="other">%d file</item>
+    </plurals>
+    <plurals name="giorni">
+        <item quantity="one">%d giorno</item>
+        <item quantity="many">%d giorni</item>
+        <item quantity="other">%d giorni</item>
     </plurals>
 </resources>

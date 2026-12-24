@@ -22,8 +22,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -33,6 +35,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +47,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -57,6 +61,7 @@ import com.perpetux.explorator.Modello
 import com.perpetux.explorator.Pannello
 import com.perpetux.explorator.R
 import com.perpetux.explorator.nucleo.frazione
+import kotlinx.coroutines.launch
 
 @Composable
 fun Benvenuto(chiedi: () -> Unit) {
@@ -94,9 +99,19 @@ fun Tasto(icona: ImageVector, nome: String, m: Modifier = Modifier, azione: () -
 fun Schermata(m: Modello, chiediNotifiche: () -> Unit) = CompositionLocalProvider(LocalAnteprime provides m.anteprime) {
     val c = LocalColori.current
     val attivita = LocalActivity.current
+    val attivitaRisorse by rememberUpdatedState(LocalContext.current)
     val avvisi = remember { SnackbarHostState() }
     val lavori by m.coda.lavori.collectAsState()
-    LaunchedEffect(Unit) { m.messaggi.collect { avvisi.currentSnackbarData?.dismiss(); avvisi.showSnackbar(it) } }
+    LaunchedEffect(Unit) { m.messaggi.collect { avvisi.currentSnackbarData?.dismiss()
+            // Un avviso nuovo sostituisce il precedente senza aspettare che scada.
+            launch {
+                val r = avvisi.showSnackbar(
+                    it.testo, it.azione?.let(attivitaRisorse::getString), duration = if (it.azione != null) SnackbarDuration.Long else SnackbarDuration.Short,
+                )
+                if (r == SnackbarResult.ActionPerformed) it.fai()
+            }
+        }
+    }
     LaunchedEffect(lavori.isNotEmpty()) { if (lavori.isNotEmpty()) chiediNotifiche() }
     BackHandler { if (!m.indietro()) attivita?.moveTaskToBack(true) }
 
@@ -124,7 +139,7 @@ fun Schermata(m: Modello, chiediNotifiche: () -> Unit) = CompositionLocalProvide
                 Modifier.align(Alignment.BottomCenter).onSizeChanged { coperto = it.height }
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
             ) {
-                SnackbarHost(avvisi)
+                if (!m.cestino && !m.impostazioni) SnackbarHost(avvisi)
                 if (lavori.isNotEmpty()) Trasferimento(m, lavori.size)
                 val p = m.pannelli[m.attivo]
                 when {
@@ -139,6 +154,12 @@ fun Schermata(m: Modello, chiediNotifiche: () -> Unit) = CompositionLocalProvide
             m.impostazioni, enter = fadeIn(tween(160)) + slideInHorizontally(tween(220)) { it / 8 },
             exit = fadeOut(tween(120)) + slideOutHorizontally(tween(180)) { it / 8 },
         ) { Impostazioni(m, affiancati) }
+        AnimatedVisibility(
+            m.cestino, enter = fadeIn(tween(160)) + slideInHorizontally(tween(220)) { it / 8 },
+            exit = fadeOut(tween(120)) + slideOutHorizontally(tween(180)) { it / 8 },
+        ) { VistaCestino(m) }
+        // Sopra il cestino e le impostazioni gli avvisi si vedono comunque.
+        if (m.cestino || m.impostazioni) SnackbarHost(avvisi, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
     }
     Dialoghi(m)
 }
@@ -177,7 +198,13 @@ private fun IconeFonti(m: Modello) {
                 .border(if (sopra) 3.dp else 0.dp, if (sopra) c.segno else c.barra.copy(alpha = 0f), RoundedCornerShape(13.dp))
                 .clickable(role = Role.Button) { m.vai(p, l.percorso) }.semantics { contentDescription = l.nome },
             Alignment.Center,
-        ) { Icon(l.icona, null, Modifier.size(22.dp), tint = if (l == qui) c.suAccento else c.testo) }
+        ) {
+            // I preferiti si distinguono dalle iniziali: con la stessa icona sarebbero tutti uguali.
+            if (l.preferito) Text(
+                l.nome.trimStart('.').take(2).replaceFirstChar { it.uppercase() }, color = if (l == qui) c.suAccento else c.testo,
+                fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+            ) else Icon(l.icona, null, Modifier.size(22.dp), tint = if (l == qui) c.suAccento else c.testo)
+        }
     }
 }
 

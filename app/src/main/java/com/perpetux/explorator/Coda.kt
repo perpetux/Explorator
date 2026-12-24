@@ -6,7 +6,9 @@ import android.media.MediaScannerConnection
 import androidx.core.content.ContextCompat
 import com.perpetux.explorator.locale.FonteLocale
 import com.perpetux.explorator.nucleo.Avanzamento
+import com.perpetux.explorator.nucleo.Errore
 import com.perpetux.explorator.nucleo.Esito
+import com.perpetux.explorator.nucleo.Motivo
 import com.perpetux.explorator.nucleo.Motore
 import com.perpetux.explorator.nucleo.Richiesta
 import kotlinx.coroutines.CancellationException
@@ -28,6 +30,8 @@ class Lavoro(val id: Long, val richiesta: Richiesta) {
     val avanzamento = MutableStateFlow(Avanzamento())
 }
 
+data class Finito(val richiesta: Richiesta, val esito: Esito)
+
 /** Operazioni sui file, una alla volta. Sopravvive alla schermata grazie a [ServizioCoda]. */
 class Coda(private val contesto: Context) {
     private val ambito = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -36,7 +40,7 @@ class Coda(private val contesto: Context) {
 
     val lavori = MutableStateFlow<List<Lavoro>>(emptyList())
     val pausa = MutableStateFlow(false)
-    val finiti = MutableSharedFlow<Esito>(extraBufferCapacity = 64)
+    val finiti = MutableSharedFlow<Finito>(extraBufferCapacity = 64)
 
     @Synchronized
     fun aggiungi(r: Richiesta) {
@@ -65,7 +69,7 @@ class Coda(private val contesto: Context) {
         }
         // ATOMIC: anche se annullato prima di partire, il blocco finally viene eseguito.
         inCorso = ambito.launch(start = CoroutineStart.ATOMIC) {
-            var errori = emptyList<String>()
+            var fatto: Esito? = null
             var ultimo = 0L
             val motore = Motore(l.richiesta, respiro = {
                     if (pausa.value) pausa.first { !it }
@@ -79,18 +83,19 @@ class Coda(private val contesto: Context) {
                     }
                 })
             try {
-                errori = motore.esegui().errori
+                fatto = motore.esegui()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                errori = l.richiesta.percorsi
+                fatto = motore.finora.copy(errori = l.richiesta.percorsi.map { Errore(it, Motivo.ALTRO, l.richiesta.cartella) })
             } finally {
-                val esito = Esito(errori, motore.toccatiFinora.toList())
+                // Annullata: gli errori non interessano più, ciò che è stato toccato sì.
+                val esito = fatto ?: motore.finora.copy(errori = emptyList())
                 // La galleria di Android va avvisata di file comparsi e spariti.
                 if (l.richiesta.arrivo === FonteLocale && esito.toccati.isNotEmpty()) {
                     MediaScannerConnection.scanFile(contesto, esito.toccati.toTypedArray(), null, null)
                 }
-                finiti.tryEmit(esito)
+                finiti.tryEmit(Finito(l.richiesta, esito))
                 lavori.update { it - l }
                 avvia()
             }

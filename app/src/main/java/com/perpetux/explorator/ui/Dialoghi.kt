@@ -68,6 +68,7 @@ fun Scelta(titolo: String, chiudi: () -> Unit, vararg scelte: Pair<Int, () -> Un
 
 @Composable
 fun Dialoghi(m: Modello) {
+    FoglioFalliti(m)
     m.rilascio?.let { (t, dove) ->
         val nome = m.luoghi.firstOrNull { it.percorso == dove }?.nome ?: File(dove).name
         Scelta(
@@ -138,7 +139,7 @@ fun RowScope.Opzione(nome: String, scelta: Boolean, icona: ImageVector? = null, 
 }
 
 @Composable
-private fun Comandi(nome: Int, icona: ImageVector, azione: () -> Unit) = Row(
+fun Comandi(nome: Int, icona: ImageVector, azione: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = azione).heightIn(min = 52.dp).padding(horizontal = 20.dp),
     Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
 ) {
@@ -188,6 +189,13 @@ fun MenuPannello(m: Modello, p: Pannello, vista: Boolean) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
             Comandi(R.string.nuova_cartella, Icone.piu) { aperto = false; nuova = true }
             Comandi(R.string.seleziona_tutto, Icone.tutto) { aperto = false; p.selezione = p.voci.mapTo(HashSet()) { it.percorso } }
+            p.cartella?.let { x ->
+                val gia = x in m.preferiti
+                // Le fonti fisse ci sono sempre: aggiungerle ai preferiti non avrebbe effetto.
+                if (gia || m.luoghi.none { it.percorso == x }) Comandi(if (gia) R.string.togli_preferito else R.string.aggiungi_preferito, Icone.stella) {
+                    aperto = false; m.cambiaPreferito(x)
+                }
+            }
             if (vista) {
                 Titolo(R.string.vista)
                 Fila {
@@ -222,7 +230,7 @@ fun BarraAzioni(m: Modello, p: Pannello, due: Boolean) {
         if (p.voci.none { it.cartella && it.percorso in p.selezione }) {
             Comando(Icone.condividi, stringResource(R.string.condividi)) { m.condividi(contesto, scelti) }
         }
-        Comando(Icone.cest, stringResource(R.string.elimina)) { elimina = scelti }
+        Comando(Icone.cest, stringResource(R.string.elimina)) { if (m.usaCestino) m.elimina(scelti) else elimina = scelti }
     }
     rinomina?.let { r ->
         ChiediNome(R.string.rinomina, R.string.rinomina, File(r).name, { rinomina = null }) { m.rinomina(r, it) }

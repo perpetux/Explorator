@@ -3,8 +3,10 @@ package com.perpetux.explorator
 import android.app.Application
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.media.MediaScannerConnection
 import android.os.Environment
 import android.os.storage.StorageManager
 import android.webkit.MimeTypeMap
@@ -20,11 +22,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.perpetux.explorator.locale.Cestinato
+import com.perpetux.explorator.locale.Cestino
 import com.perpetux.explorator.locale.FonteLocale
 import com.perpetux.explorator.nucleo.Azione
 import com.perpetux.explorator.nucleo.Conflitto
 import com.perpetux.explorator.nucleo.Richiesta
 import com.perpetux.explorator.nucleo.Voce
+import com.perpetux.explorator.nucleo.riprova
 import com.perpetux.explorator.ui.Icone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,12 +44,15 @@ import java.text.Collator
 
 enum class Ordine { NOME, DATA, DIMENSIONE, TIPO }
 enum class Tema { SISTEMA, CHIARO, SCURO }
-enum class Sezione { ASPETTO, CARTELLE, PANNELLI, TRASFERIMENTI, INFORMAZIONI }
+enum class Sezione { ASPETTO, CARTELLE, PANNELLI, TRASFERIMENTI, CESTINO, INFORMAZIONI }
 
 data class Luogo(
     val percorso: String, val nome: String, val icona: ImageVector,
-    val totale: Long = 0, val libero: Long = 0, val volume: Boolean = false,
+    val totale: Long = 0, val libero: Long = 0, val volume: Boolean = false, val preferito: Boolean = false,
 )
+
+/** Messaggio in basso; con [azione] ha un tasto. */
+class Avviso(val testo: String, val azione: Int? = null, val fai: () -> Unit = {})
 
 data class Appunti(val azione: Azione, val percorsi: List<String>)
 
@@ -71,7 +79,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
     private val ordini = app.getSharedPreferences("ordini", Context.MODE_PRIVATE)
     private val viste = app.getSharedPreferences("viste", Context.MODE_PRIVATE)
     val coda = (app as App).coda
-    val messaggi = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val messaggi = MutableSharedFlow<Avviso>(extraBufferCapacity = 8)
 
     val pannelli = listOf(Pannello(0), Pannello(1))
     var attivo by mutableIntStateOf(0)
@@ -110,6 +118,19 @@ class Modello(app: Application) : AndroidViewModel(app) {
     /** Cartelle con una vista o un ordine scelti apposta. */
     var personalizzate by mutableIntStateOf(0)
         private set
+    var usaCestino by mutableStateOf(pref.getBoolean("cestino", true))
+        private set
+    /** Giorni dopo i quali il cestino si svuota da solo; 0 mai. */
+    var giorniCestino by mutableIntStateOf(pref.getInt("giorniCestino", 30))
+        private set
+    var cestinati by mutableStateOf<List<Cestinato>>(emptyList())
+        private set
+    var cestino by mutableStateOf(false)
+        private set
+    var falliti by mutableStateOf<List<Finito>>(emptyList())
+        private set
+    var preferiti by mutableStateOf(pref.getString("preferiti", null)?.split('\n').orEmpty())
+        private set
     var impostazioni by mutableStateOf(false)
         private set
     /** Sezione aperta delle impostazioni; nulla vuol dire l'elenco delle sezioni. */
@@ -128,8 +149,13 @@ class Modello(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            coda.finiti.collect { e ->
-                if (e.errori.isNotEmpty()) avvisa(plurale(R.plurals.falliti, e.errori.size))
+            coda.finiti.collect { f ->
+                if (f.esito.errori.isNotEmpty()) falliti += f
+                val buttati = f.esito.cestinati
+                if (buttati.isNotEmpty()) {
+                    messaggi.tryEmit(Avviso(plurale(R.plurals.nel_cestino, buttati.size), R.string.annulla_azione) { ripristina(buttati) })
+                }
+                aggiornaLuoghi()
                 aggiorna()
             }
         }
@@ -137,18 +163,31 @@ class Modello(app: Application) : AndroidViewModel(app) {
 
     fun plurale(id: Int, n: Int) = getApplication<App>().resources.getQuantityString(id, n, n)
     private fun testo(id: Int) = getApplication<App>().getString(id)
-    private fun avvisa(t: String) { messaggi.tryEmit(t) }
+    private fun avvisa(t: String) { messaggi.tryEmit(Avviso(t)) }
 
     private var avviato = false
     fun avvia() {
         viewModelScope.launch {
-            luoghi = withContext(Dispatchers.IO) { cercaLuoghi() }
+            aggiornaLuoghi()
             if (!avviato) {
                 avviato = true
+                svuotaVecchi()
                 if (riapri) for (p in pannelli) pref.getString("cartella${p.numero}", null)
                     ?.takeIf { File(it).isDirectory }?.let { vai(p, it) }
             } else aggiorna()
         }
+    }
+
+    private suspend fun aggiornaLuoghi() {
+        luoghi = withContext(Dispatchers.IO) { cercaLuoghi() }
+        cestinati = withContext(Dispatchers.IO) { Cestino.elenca() }
+    }
+
+    private fun svuotaVecchi() {
+        if (giorniCestino == 0) return
+        val limite = System.currentTimeMillis() - giorniCestino * 86_400_000L
+        val vecchi = cestinati.filter { it.quando < limite }.map { it.id }
+        if (vecchi.isNotEmpty()) eliminaPerSempre(vecchi)
     }
 
     private fun cercaLuoghi(): List<Luogo> {
@@ -162,6 +201,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
             if (radice == interna || r.any { it.percorso == radice.path }) continue
             r += volume(radice, sm.getStorageVolume(radice)?.getDescription(app) ?: radice.name, Icone.sd)
         }
+        Cestino.radici = r.map { it.percorso }
         fun cartella(tipo: String, nome: Int, i: ImageVector) {
             val f = Environment.getExternalStoragePublicDirectory(tipo)
             if (f.isDirectory) r += Luogo(f.path, testo(nome), i)
@@ -169,12 +209,22 @@ class Modello(app: Application) : AndroidViewModel(app) {
         cartella(Environment.DIRECTORY_DCIM, R.string.foto, Icone.img)
         cartella(Environment.DIRECTORY_DOWNLOADS, R.string.download, Icone.scarica)
         cartella(Environment.DIRECTORY_DOCUMENTS, R.string.documenti, Icone.doc)
+        for (p in preferiti) if (r.none { it.percorso == p } && File(p).isDirectory) r += Luogo(p, File(p).name, Icone.stella, preferito = true)
         return r
     }
 
     /** Volume che contiene [percorso]. */
     fun volume(percorso: String) = luoghi.filter { it.volume && (percorso + "/").startsWith(it.percorso + "/") }
         .maxByOrNull { it.percorso.length }
+
+    /** Percorso come lo legge una persona: il volume per nome. */
+    fun leggibile(percorso: String) = volume(percorso)?.let { it.nome + percorso.removePrefix(it.percorso) } ?: percorso
+
+    /** Cartelle da attraversare per arrivare a [cartella], dalla radice del volume. */
+    fun antenati(cartella: String): List<String> {
+        val radice = volume(cartella)?.percorso ?: return emptyList()
+        return generateSequence(cartella) { File(it).parent.takeIf { _ -> it != radice } }.toList().reversed()
+    }
 
     fun fotocamera(cartella: String) = (cartella + "/")
         .startsWith(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM).path + "/")
@@ -293,6 +343,8 @@ class Modello(app: Application) : AndroidViewModel(app) {
     fun cambiaAnteprime() { anteprime = !anteprime; pref.edit().putBoolean("anteprime", anteprime).apply() }
     fun cambiaNomiFotocamera() { nomiFotocamera = !nomiFotocamera; pref.edit().putBoolean("nomiFotocamera", nomiFotocamera).apply() }
     fun cambiaRiapri() { riapri = !riapri; pref.edit().putBoolean("riapri", riapri).apply() }
+    fun cambiaCestino() { usaCestino = !usaCestino; pref.edit().putBoolean("cestino", usaCestino).apply() }
+    fun scegliGiorniCestino(g: Int) { giorniCestino = g; pref.edit().putInt("giorniCestino", g).apply() }
     fun scegliRilascio(i: Int) { alRilascio = i; pref.edit().putInt("rilascio", i).apply() }
     fun scegliSeEsiste(i: Int) { seEsiste = i; pref.edit().putInt("esiste", i).apply() }
 
@@ -315,6 +367,50 @@ class Modello(app: Application) : AndroidViewModel(app) {
     fun seleziona(p: Pannello, v: Voce) {
         p.selezione = if (v.percorso in p.selezione) p.selezione - v.percorso else p.selezione + v.percorso
     }
+
+    fun apriCestino() { cestino = true; viewModelScope.launch { aggiornaLuoghi() } }
+    fun chiudiCestino() { cestino = false }
+
+    fun cambiaPreferito(percorso: String) = salvaPreferiti(if (percorso in preferiti) preferiti - percorso else preferiti + percorso)
+    fun spostaPreferito(percorso: String, di: Int) {
+        val l = preferiti.toMutableList()
+        val i = l.indexOf(percorso)
+        if (i < 0 || i + di !in l.indices) return
+        l.add(i + di, l.removeAt(i))
+        salvaPreferiti(l)
+    }
+    private fun salvaPreferiti(l: List<String>) {
+        preferiti = l
+        pref.edit().putString("preferiti", l.joinToString("\n").ifEmpty { null }).apply()
+        viewModelScope.launch { aggiornaLuoghi() }
+    }
+
+    class Somma(val byte: Long, val file: Int, val cartelle: Int, val finita: Boolean)
+
+    /** Dimensione vera, cartelle comprese; [mostra] riceve anche i totali parziali. */
+    suspend fun somma(voci: List<Voce>, mostra: (Somma) -> Unit) = withContext(Dispatchers.IO) {
+        var byte = 0L
+        var file = 0
+        var cartelle = 0
+        var ultimo = System.nanoTime()
+        val daVedere = ArrayDeque(voci)
+        while (daVedere.isNotEmpty()) {
+            ensureActive()
+            val v = daVedere.removeLast()
+            if (!v.cartella) { byte += maxOf(0, v.dimensione); file++ } else {
+                if (v !in voci) cartelle++
+                daVedere += try { FonteLocale.elenca(v.percorso) } catch (_: IOException) { emptyList() }
+            }
+            if (System.nanoTime() - ultimo > 200_000_000) {
+                ultimo = System.nanoTime()
+                mostra(Somma(byte, file, cartelle, false))
+            }
+        }
+        mostra(Somma(byte, file, cartelle, true))
+    }
+
+    fun copiaTesto(c: Context, testo: String) =
+        c.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, testo))
 
     /** Tasto Indietro; false se non c'è più niente da chiudere. */
     fun indietro(): Boolean {
@@ -371,8 +467,25 @@ class Modello(app: Application) : AndroidViewModel(app) {
     }
 
     fun elimina(percorsi: List<String>) {
-        coda.aggiungi(Richiesta(Azione.ELIMINA, FonteLocale, percorsi))
+        coda.aggiungi(Richiesta(if (usaCestino) Azione.CESTINA else Azione.ELIMINA, FonteLocale, percorsi))
         pannelli.forEach { it.selezione = emptySet() }
+    }
+    fun eliminaPerSempre(percorsi: List<String>) = coda.aggiungi(Richiesta(Azione.ELIMINA, FonteLocale, percorsi))
+
+    fun ripristina(id: List<String>) {
+        viewModelScope.launch {
+            val tornati = withContext(Dispatchers.IO) { id.mapNotNull { try { Cestino.ripristina(it) } catch (_: IOException) { null } } }
+            if (tornati.size < id.size) avvisa(testo(R.string.errore)) else avvisa(plurale(R.plurals.ripristinati, tornati.size))
+            if (tornati.isNotEmpty()) MediaScannerConnection.scanFile(getApplication(), tornati.toTypedArray(), null, null)
+            aggiornaLuoghi()
+            aggiorna()
+        }
+    }
+
+    fun chiudiFalliti(f: Finito) { falliti -= f }
+    fun riprova(f: Finito) {
+        falliti -= f
+        for (r in f.richiesta.riprova(f.esito.errori)) if (r.percorsi.isNotEmpty()) coda.aggiungi(r)
     }
 
     fun creaCartella(p: Pannello, nome: String) = tenta { FonteLocale.creaCartella(p.cartella!!, nome) }

@@ -25,7 +25,7 @@ object FonteLocale : Fonte {
 
     override fun elenca(cartella: String): List<Voce> =
         (File(cartella).listFiles() ?: throw IOException(cartella))
-            .filterNot { it.name.endsWith(PARZIALE) }.map { it.aVoce() }
+            .filterNot { it.name.endsWith(PARZIALE) || it.name == Cestino.NOME }.map { it.aVoce() }
 
     override fun voce(percorso: String): Voce? = File(percorso).takeIf { it.exists() }?.aVoce()
 
@@ -90,6 +90,10 @@ object FonteLocale : Fonte {
             false // volumi diversi o divieto: ci pensa la copia, che riporta l'errore vero
         }
     }
+
+    override fun cestina(percorso: String) = Cestino.butta(percorso)
+
+    override fun spazio(cartella: String): Long? = File(cartella).let { if (it.totalSpace > 0) it.usableSpace else null }
 
     private fun controlla(nome: String): String {
         if (nome.isBlank() || nome == "." || nome == ".." || '/' in nome || '\u0000' in nome) throw IOException(nome)

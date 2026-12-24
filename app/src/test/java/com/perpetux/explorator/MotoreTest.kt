@@ -1,5 +1,6 @@
 package com.perpetux.explorator
 
+import com.perpetux.explorator.locale.Cestino
 import com.perpetux.explorator.locale.FonteLocale
 import com.perpetux.explorator.nucleo.*
 import kotlinx.coroutines.test.runTest
@@ -132,5 +133,83 @@ class MotoreTest {
         assertEquals("b", File(da, "b.txt").readText())
         FonteLocale.rinomina(f.path, "A.txt")
         assertTrue(File(da, "A.txt").exists())
+    }
+
+    @Test fun cestinoERipristino() = runTest {
+        Cestino.radici = listOf(t.root.path)
+        val f = da.file("x/y/uno.txt", "1"); val x = File(da, "x")
+        val e = fai(Azione.CESTINA, x)
+        assertTrue(e.errori.isEmpty()); assertFalse(x.exists())
+        assertEquals(listOf(x.path), Cestino.elenca().map { it.origine })
+        // Il cestino non si vede sfogliando il volume.
+        assertTrue(FonteLocale.elenca(t.root.path).none { it.nome == Cestino.NOME })
+        assertEquals(x.path, Cestino.ripristina(e.cestinati.single()))
+        assertEquals("1", f.readText()); assertTrue(Cestino.elenca().isEmpty())
+        assertEquals(listOf(".nomedia"), File(t.root, Cestino.NOME).list()!!.toList())
+    }
+
+    @Test fun ripristinoNonSovrascriveERicreaLaCartella() = runTest {
+        Cestino.radici = listOf(t.root.path)
+        val f = da.file("z/d.txt", "vecchio")
+        val a1 = fai(Azione.CESTINA, f).cestinati.single()
+        f.writeText("nuovo")
+        assertEquals(File(da, "z/d (1).txt").path, Cestino.ripristina(a1))
+        assertEquals("nuovo", f.readText())
+        val a2 = fai(Azione.CESTINA, f).cestinati.single()
+        File(da, "z").deleteRecursively()
+        Cestino.ripristina(a2)
+        assertEquals("nuovo", f.readText())
+    }
+
+    @Test fun stessoNomeDueVolteNelCestino() = runTest {
+        Cestino.radici = listOf(t.root.path)
+        val f = da.file("d.txt", "1"); val e1 = fai(Azione.CESTINA, f)
+        da.file("d.txt", "2"); val e2 = fai(Azione.CESTINA, f)
+        assertEquals(2, Cestino.elenca().size)
+        Cestino.ripristina(e1.cestinati.single()); assertEquals("1", f.readText())
+        Cestino.ripristina(e2.cestinati.single()); assertEquals("2", File(da, "d (1).txt").readText())
+    }
+
+    @Test fun senzaCestinoNonElimina() = runTest {
+        Cestino.radici = emptyList()
+        val f = da.file("d.txt", "1")
+        assertEquals(1, fai(Azione.CESTINA, f).errori.size); assertTrue(f.exists())
+    }
+
+    @Test fun origineFuoriDalVolumeRestaDentro() = runTest {
+        Cestino.radici = listOf(da.path)
+        val id = fai(Azione.CESTINA, da.file("d.txt", "1")).cestinati.single()
+        File(id, "origine").writeText(da.path + "/../fuori.txt")
+        assertEquals(File(da, "d.txt").path, Cestino.ripristina(id))
+    }
+
+    private fun piccola(liberi: Long) = object : Fonte by FonteLocale { override fun spazio(cartella: String) = liberi }
+
+    @Test fun spazioInsufficienteNonCopiaNiente() = runTest {
+        da.file("x/uno.txt", "12345"); da.file("x/due.txt", "12345")
+        val r = Richiesta(Azione.COPIA, FonteLocale, listOf(File(da, "x").path), piccola(8), a.path)
+        val e = Motore(r, {}) {}.esegui()
+        assertEquals(2L, e.mancano); assertEquals(Motivo.SPAZIO, e.errori.single().motivo); assertEquals(0, a.list()!!.size)
+        // Ciò che si salta non occupa spazio.
+        a.file("x/uno.txt", "vecchio")
+        assertEquals(0L, Motore(r.copy(conflitto = Conflitto.SALTA), {}) {}.esegui().mancano)
+        assertTrue(File(a, "x/due.txt").exists())
+    }
+
+    @Test fun riprovaSoloINonRiusciti() = runTest {
+        da.file("x/y/uno.txt", "1"); da.file("x/due.txt", "2")
+        val rotta = object : Fonte by FonteLocale {
+            override fun leggi(percorso: String) = if (percorso.endsWith("uno.txt")) throw IOException() else FonteLocale.leggi(percorso)
+        }
+        for (z in listOf(Azione.COPIA, Azione.SPOSTA)) {
+            val r = Richiesta(z, rotta, listOf(File(da, "x").path), FonteLocale, a.path)
+            val e = Motore(r, {}) {}.esegui()
+            assertEquals(1, e.errori.size)
+            for (n in r.copy(origine = FonteLocale).riprova(e.errori)) assertTrue(Motore(n, {}) {}.esegui().errori.isEmpty())
+            assertEquals("1", File(a, "x/y/uno.txt").readText())
+            assertEquals(listOf("due.txt", "y"), File(a, "x").list()!!.sorted())
+            assertEquals(z == Azione.COPIA, File(da, "x").exists())
+            a.deleteRecursively(); a.mkdirs()
+        }
     }
 }
