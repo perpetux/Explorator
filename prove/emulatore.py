@@ -217,6 +217,14 @@ if nomi:
 tocca('Two panels')
 foto('15-due-in-verticale')
 
+# In italiano: le etichette devono starci
+sh(f'cmd locale set-app-locales {PKG} --locales it-IT')
+time.sleep(3)
+sh(f'am start -n {PKG}/.MainActivity')
+tocca('Menu')
+tocca('Peso')
+foto('18-italiano')
+
 log = adb('logcat', '-d', '-s', 'AndroidRuntime:E').decode('utf8', 'replace')
 crash = 'FATAL EXCEPTION' in log
 esiti.append(not crash)
