@@ -171,7 +171,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
         leggi(p, attesa = 250)
     }
 
-    private fun leggi(p: Pannello, attesa: Long = 0) {
+    private fun leggi(p: Pannello, attesa: Long = 0, daCapo: Boolean = false) {
         p.lavoro?.cancel()
         val cartella = p.cartella ?: return
         val filtro = p.cerca?.trim().orEmpty()
@@ -183,6 +183,8 @@ class Modello(app: Application) : AndroidViewModel(app) {
                     ordina(p, if (filtro.isEmpty()) FonteLocale.elenca(cartella).filter(::visibile) else trova(cartella, filtro))
                 }
                 p.voci = v
+                // Con un ordine nuovo si riparte dall'alto, non dal file che si stava guardando.
+                if (daCapo) p.scorrimento(cartella).requestScrollToItem(0)
                 p.errore = false
                 val ci = v.mapTo(HashSet()) { it.percorso }
                 p.selezione = p.selezione.filterTo(HashSet()) { it in ci }
@@ -230,7 +232,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
         p.inverso = p.ordine == o && !p.inverso
         p.ordine = o
         p.cartella?.let { ordini.edit().putInt(it, o.ordinal * 2 + if (p.inverso) 1 else 0).apply() }
-        aggiorna()
+        leggi(p, daCapo = true)
     }
     fun cambiaNascosti() { nascosti = !nascosti; pref.edit().putBoolean("nascosti", nascosti).apply(); aggiorna() }
     fun cambiaDue() { dueInVerticale = !dueInVerticale; pref.edit().putBoolean("due", dueInVerticale).apply() }

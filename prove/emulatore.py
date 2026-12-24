@@ -224,6 +224,8 @@ sh(f'am start -n {PKG}/.MainActivity')
 tocca('Menu')
 tocca('Peso')
 foto('18-italiano')
+sh('input keyevent 4')
+foto('19-ordine-dall-alto')
 
 log = adb('logcat', '-d', '-s', 'AndroidRuntime:E').decode('utf8', 'replace')
 crash = 'FATAL EXCEPTION' in log
