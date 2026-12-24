@@ -49,7 +49,8 @@ def trova(t, quale=0, attesa=12, destra=None):
     while True:
         r = [centro(b) for x, d, b in nodi() if t in (x, d) and b[2] > b[0]]
         if destra is not None:
-            r = [p for p in r if (p[0] > META) == destra]
+            # La barra delle fonti, al centro, non appartiene a nessun pannello.
+            r = [p for p in r if (p[0] > META) == destra and abs(p[0] - META) > 180]
         if len(r) > max(quale, 0):
             return r[quale]
         if time.time() > fine:
