@@ -47,14 +47,7 @@ def trova(t, quale=0, attesa=12, destra=None):
     """Punto da toccare per il testo o la descrizione [t]; [destra] limita la ricerca a un pannello."""
     fine = time.time() + attesa
     while True:
-        visti = nodi()
-        if any(x.startswith('Pixel Launcher isn') for x, _, _ in visti):
-            # Si è bloccata la schermata iniziale dell'emulatore, non l'app: si chiude l'avviso.
-            x, y = next(centro(b) for x, _, b in visti if x == 'Wait')
-            sh(f'input tap {x} {y}')
-            time.sleep(1)
-            continue
-        r = [centro(b) for x, d, b in visti if t in (x, d) and b[2] > b[0]]
+        r = [centro(b) for x, d, b in nodi() if t in (x, d) and b[2] > b[0]]
         if destra is not None:
             # La barra delle fonti, al centro, non appartiene a nessun pannello.
             r = [p for p in r if (p[0] > META) == destra and abs(p[0] - META) > 180]
@@ -92,6 +85,8 @@ def controlla(nome, comando, atteso, attesa=15):
 
 
 # Preparazione
+# Gli avvisi di blocco (di solito del launcher) coprirebbero l'app; i blocchi dell'app si cercano nel registro.
+sh('settings put global hide_error_dialogs 1')
 print(adb('install', '-r', APK).decode())
 sh(f'appops set {PKG} MANAGE_EXTERNAL_STORAGE allow')
 sh(f'pm grant {PKG} android.permission.POST_NOTIFICATIONS')
@@ -318,8 +313,10 @@ for tema in ('no', 'yes'):
     foto(f'20-icona-{tema}')
 
 log = adb('logcat', '-d', '-s', 'AndroidRuntime:E').decode('utf8', 'replace')
-crash = 'FATAL EXCEPTION' in log
+blocchi = [r for r in adb('logcat', '-d', '-s', 'ActivityManager:E').decode('utf8', 'replace').splitlines() if f'ANR in {PKG}' in r]
+log += '\n'.join(blocchi)
+crash = 'FATAL EXCEPTION' in log or bool(blocchi)
 esiti.append(not crash)
-print('NO  crash\n' + log if crash else 'OK  nessun crash')
+print('NO  crash\n' + log if crash else 'OK  nessun crash o blocco')
 print(f'{sum(esiti)}/{len(esiti)}')
 sys.exit(0 if all(esiti) else 1)
