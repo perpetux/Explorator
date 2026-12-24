@@ -147,6 +147,9 @@ class Modello(app: Application) : AndroidViewModel(app) {
     fun volume(percorso: String) = luoghi.filter { it.volume && (percorso + "/").startsWith(it.percorso + "/") }
         .maxByOrNull { it.percorso.length }
 
+    fun fotocamera(cartella: String) = (cartella + "/")
+        .startsWith(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM).path + "/")
+
     fun vai(p: Pannello, cartella: String?) {
         p.selezione = emptySet()
         p.cerca = null
@@ -154,11 +157,10 @@ class Modello(app: Application) : AndroidViewModel(app) {
         p.cartella = cartella
         pref.edit().putString("cartella${p.numero}", cartella).apply()
         if (cartella != null) {
-            val dcim = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM).path
             val o = ordini.getInt(cartella, 0)
             p.ordine = Ordine.entries[o / 2]
             p.inverso = o % 2 == 1
-            p.griglia = viste.getBoolean(cartella, (cartella + "/").startsWith("$dcim/"))
+            p.griglia = viste.getBoolean(cartella, fotocamera(cartella))
         }
         leggi(p)
     }

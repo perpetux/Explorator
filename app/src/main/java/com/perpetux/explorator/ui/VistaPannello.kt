@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
+import coil.request.videoFramePercent
 import com.perpetux.explorator.Modello
 import com.perpetux.explorator.Pannello
 import com.perpetux.explorator.R
@@ -75,7 +77,9 @@ private fun icona(v: Voce) = when {
     else -> Icone.file
 }
 
-private fun conAnteprima(v: Voce) = !v.cartella && (v.estensione in IMMAGINI || v.estensione in VIDEO)
+private fun foto(v: Voce) = !v.cartella && (v.estensione in IMMAGINI || v.estensione in VIDEO)
+private fun pdf(v: Voce) = !v.cartella && v.estensione == "pdf"
+
 
 @Composable
 fun VistaPannello(m: Modello, p: Pannello, due: Boolean, fondo: Dp, mod: Modifier) {
@@ -126,13 +130,21 @@ private fun Voci(m: Modello, p: Pannello, cartella: String, fondo: Dp) = BoxWith
         horizontalArrangement = Arrangement.spacedBy(spazio),
         verticalArrangement = Arrangement.spacedBy(spazio),
     ) {
-        items(
-            p.voci, key = { it.percorso }, contentType = { if (!p.griglia) 0 else if (it.cartella) 1 else 2 },
+        // Tra le foto della fotocamera i nomi sono solo date e numeri: lì si vedono solo le immagini.
+        val nomi = !m.fotocamera(cartella) || !p.cerca.isNullOrBlank()
+        // Le cartelle vengono sempre prime; i file cominciano su una riga nuova anche se le cartelle sono dispari.
+        val cartelle = p.voci.takeWhile { it.cartella }
+        val file = p.voci.drop(cartelle.size)
+        fun parte(voci: List<Voce>) = items(
+            voci, key = { it.percorso }, contentType = { if (!p.griglia) 0 else if (it.cartella) 1 else 2 },
             span = { GridItemSpan(if (!p.griglia) 1 else if (it.cartella) perFile else perCartella) },
         ) { v ->
             val gesti = Modifier.gesti(m, p, v)
-            if (!p.griglia) Riga(m, p, v, gesti) else if (v.cartella) Tessera(m, p, v, gesti) else Riquadro(p, v, gesti)
+            if (!p.griglia) Riga(m, p, v, gesti) else if (v.cartella) Tessera(m, p, v, gesti) else Riquadro(p, v, nomi, gesti)
         }
+        parte(cartelle)
+        if (p.griglia && cartelle.isNotEmpty() && file.isNotEmpty()) item("confine", span = { GridItemSpan(maxLineSpan) }) {}
+        parte(file)
     }
 }
 
@@ -235,7 +247,7 @@ private fun sotto(m: Modello, p: Pannello, v: Voce, breve: Boolean = false): Str
 }
 
 /** Permette di andare a capo dopo trattini e trattini bassi, e tra minuscola e maiuscola, mai a metà parola. */
-private fun acapo(nome: String) = nome.replace(Regex("(?<=[_-])|(?<=\\p{Ll})(?=\\p{Lu})|(?=\\.[^.]{1,5}$)"), "\u200B")
+private fun acapo(nome: String) = nome.replace(Regex("(?<=[_-])|(?<=\\p{Ll})(?=\\p{Lu})"), "\u200B")
 
 @Composable
 private fun Spunta(mod: Modifier = Modifier) {
@@ -268,13 +280,22 @@ private fun Tessera(m: Modello, p: Pannello, v: Voce, gesti: Modifier) {
 }
 
 @Composable
-private fun Riquadro(p: Pannello, v: Voce, gesti: Modifier) {
+private fun Riquadro(p: Pannello, v: Voce, nomi: Boolean, gesti: Modifier) {
     val c = LocalColori.current
     val scelto = v.percorso in p.selezione
     val forma = RoundedCornerShape(12.dp)
-    val foto = conAnteprima(v)
-    Box(Modifier.clip(forma).then(gesti).aspectRatio(1f).background(c.superficie)) {
-        if (foto) Anteprima(v, Modifier.fillMaxSize()) else Column(Modifier.fillMaxSize().padding(10.dp)) {
+    val foto = foto(v)
+    Box(Modifier.clip(forma).then(gesti).aspectRatio(if (nomi) .84f else 1f).background(c.superficie)) {
+        if (foto && !nomi) Anteprima(v, Modifier.fillMaxSize()) else if (foto || pdf(v)) Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Anteprima(v, Modifier.fillMaxSize())
+                if (v.estensione in VIDEO) SegnoVideo(Modifier.align(Alignment.BottomEnd))
+            }
+            Text(
+                acapo(v.nome), Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 6.dp),
+                color = c.testo, fontSize = 12.sp, lineHeight = 14.sp, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        } else Column(Modifier.fillMaxSize().padding(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Segno(v, 26.dp)
                 if (!scelto && v.estensione.length in 1..5) Text(
@@ -284,11 +305,7 @@ private fun Riquadro(p: Pannello, v: Voce, gesti: Modifier) {
             Spacer(Modifier.weight(1f))
             Text(acapo(v.nome), color = c.testo, fontSize = 12.5.sp, lineHeight = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
-        if (foto && v.estensione in VIDEO) Icon(
-            Icone.riprendi, null,
-            Modifier.align(Alignment.BottomEnd).padding(6.dp).size(24.dp).background(Scuro.sfondo.copy(alpha = .8f), CircleShape).padding(4.dp),
-            tint = Scuro.testo,
-        )
+        if (!nomi && v.estensione in VIDEO) SegnoVideo(Modifier.align(Alignment.BottomEnd))
         if (scelto) {
             // Doppio bordo: si vede su qualsiasi foto, anche arancione.
             Box(Modifier.matchParentSize().border(4.dp, c.accento, forma).padding(4.dp).border(2.dp, Scuro.sfondo, RoundedCornerShape(8.dp)))
@@ -296,6 +313,12 @@ private fun Riquadro(p: Pannello, v: Voce, gesti: Modifier) {
         }
     }
 }
+
+@Composable
+private fun SegnoVideo(mod: Modifier) = Icon(
+    Icone.riprendi, null,
+    mod.padding(6.dp).size(24.dp).background(Scuro.sfondo.copy(alpha = .8f), CircleShape).padding(4.dp), tint = Scuro.testo,
+)
 
 /** Icona del tipo; la cartella è piena, così si distingue subito dai file. */
 @Composable
@@ -309,11 +332,17 @@ private fun Segno(v: Voce, misura: Dp) {
 
 @Composable
 fun Anteprima(v: Voce, mod: Modifier) {
+    val contesto = LocalContext.current
     val segno: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize(), Alignment.Center) { Segno(v, 24.dp) }
     }
-    if (conAnteprima(v)) SubcomposeAsyncImage(
-        File(v.percorso), v.nome, mod, contentScale = ContentScale.Crop, loading = { segno() }, error = { segno() },
+    if (foto(v) || pdf(v)) SubcomposeAsyncImage(
+        remember(v) {
+            // Il primo fotogramma di un video è spesso nero.
+            ImageRequest.Builder(contesto).data(File(v.percorso)).videoFramePercent(.15).build()
+        },
+        v.nome, mod, contentScale = ContentScale.Crop,
+        alignment = if (pdf(v)) Alignment.TopCenter else Alignment.Center, loading = { segno() }, error = { segno() },
     ) else Box(mod) { segno() }
 }
 

@@ -51,9 +51,10 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          sudo apt-get update -q && sudo apt-get install -yq imagemagick >/dev/null
+          sudo apt-get update -q && sudo apt-get install -yq imagemagick ffmpeg >/dev/null
           C=(5b86c4-f3c9a0 e98e6b-f8d9a6 88a9bd-e4e6dc 3b3763-c9788a a7c5d9-f5ead2 c97f4a-f2d8b0 4a5a7d-e0a58a 5e7567-dfe6c8)
           for i in 0 1 2 3 4 5 6 7; do convert -size 1200x900 "gradient:#${C[$i]%-*}-#${C[$i]#*-}" "/tmp/foto$i.png"; done
+          ffmpeg -v error -f lavfi -i color=black:s=640x360:d=0.5 -f lavfi -i testsrc=s=640x360:d=6 -filter_complex '[0][1]concat=n=2,format=yuv420p' /tmp/video.mp4
 
       - name: Prova su emulatore
         uses: reactivecircus/android-emulator-runner@v2

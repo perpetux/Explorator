@@ -15,7 +15,7 @@ class App : Application(), ImageLoaderFactory {
     }
 
     override fun newImageLoader() = ImageLoader.Builder(this)
-        .components { add(VideoFrameDecoder.Factory()) }
+        .components { add(VideoFrameDecoder.Factory()); add(AnteprimaPdf.Fabbrica()) }
         .crossfade(120)
         .build()
 }

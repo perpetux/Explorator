@@ -173,10 +173,27 @@ controlla('nessun file parziale', f'ls -a {R}/arrivo | grep -c parziale', '0')
 sh('wm user-rotation lock 0')
 time.sleep(3)
 M = f'{R}/molti'
-nomi = ['1DM', 'AGC', 'AGC.9.6', 'Canva', 'downloaded_content', 'ApplicazioneBancaMobile', 'line-awesome-1.3.0', 'Movies',
+nomi = ['1DM', 'AGC', 'AGC.9.6', 'Canva', 'downloaded_content', 'ApplicazioneBancaMobile', 'Movies',
         'PDF-Compressor', 'Telegram', 'Youtube', 'ZTELink']
 sh(f'mkdir -p ' + ' '.join(f'{M}/{n}' for n in nomi))
 sh(f"cd {M}; for f in Manuale_del_router_2026.pdf ContrattoDiAffittoFirmato.docx canzone.mp3 archivio-fotografie.zip app.apk note.txt; do echo x > $f; done; cp /sdcard/DCIM/Camera/*.png .")
+# Un PDF valido (una pagina con un riquadro colorato) e uno rovinato
+with open('/tmp/pagina.pdf', 'wb') as f:
+    disegno = b'0.9 0.4 0.2 rg 60 560 300 200 re f 0.2 0.2 0.3 rg 60 500 420 14 re f 60 470 380 14 re f 60 440 400 14 re f'
+    oggetti = [b'<</Type/Catalog/Pages 2 0 R>>', b'<</Type/Pages/Kids[3 0 R]/Count 1>>',
+               b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R>>',
+               b'<</Length %d>>stream\n%s\nendstream' % (len(disegno), disegno)]
+    testo, posti = b'%PDF-1.4\n', []
+    for i, o in enumerate(oggetti, 1):
+        posti.append(len(testo))
+        testo += b'%d 0 obj%s\nendobj\n' % (i, o)
+    inizio = len(testo)
+    testo += b'xref\n0 5\n0000000000 65535 f \n' + b''.join(b'%010d 00000 n \n' % x for x in posti)
+    f.write(testo + b'trailer<</Size 5/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF' % inizio)
+adb('push', '/tmp/pagina.pdf', f'{M}/0001536869695774969855.pdf')
+# Un video che comincia nero
+if os.path.exists('/tmp/video.mp4'):
+    adb('push', '/tmp/video.mp4', f'{M}/11_video_di_prova.mp4')
 tocca('Back')
 tocca('molti')
 tocca('Menu')
@@ -184,6 +201,8 @@ tocca('Grid')
 foto('16-foglio')
 sh('input keyevent 4')
 foto('17-griglia-mista')
+sh('input swipe 540 1700 540 500 400')
+foto('17b-griglia-mista')
 esiti.append(True)
 sh('wm user-rotation lock 1')
 time.sleep(3)
