@@ -3,6 +3,7 @@ package com.perpetux.explorator.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.perpetux.explorator.Appunti
 import com.perpetux.explorator.Modello
 import com.perpetux.explorator.Ordine
@@ -102,6 +104,15 @@ private fun VoceMenu(nome: Int, icona: ImageVector? = null, scelta: Boolean = fa
 )
 
 @Composable
+private fun Gruppo(nome: Int) {
+    HorizontalDivider()
+    Text(
+        stringResource(nome), Modifier.padding(start = 12.dp, top = 10.dp, bottom = 2.dp),
+        color = LocalColori.current.secondario, fontSize = 12.5.sp,
+    )
+}
+
+@Composable
 fun MenuPannello(m: Modello, p: Pannello) {
     var aperto by remember { mutableStateOf(false) }
     var nuova by remember { mutableStateOf(false) }
@@ -116,7 +127,7 @@ fun MenuPannello(m: Modello, p: Pannello) {
                 VoceMenu(R.string.seleziona_tutto, Icone.tutto) {
                     aperto = false; p.selezione = p.voci.mapTo(HashSet()) { it.percorso }
                 }
-                HorizontalDivider()
+                Gruppo(R.string.ordina)
                 for ((o, nome) in listOf(
                     Ordine.NOME to R.string.nome, Ordine.DATA to R.string.data,
                     Ordine.DIMENSIONE to R.string.dimensione, Ordine.TIPO to R.string.tipo,
@@ -124,7 +135,7 @@ fun MenuPannello(m: Modello, p: Pannello) {
                 HorizontalDivider()
                 VoceMenu(R.string.nascosti, scelta = m.nascosti) { aperto = false; m.cambiaNascosti() }
             }
-            HorizontalDivider()
+            Gruppo(R.string.tema)
             for ((t, nome) in listOf(
                 Tema.SISTEMA to R.string.tema_sistema, Tema.CHIARO to R.string.tema_chiaro, Tema.SCURO to R.string.tema_scuro,
             )) VoceMenu(nome, scelta = m.tema == t) { aperto = false; m.scegliTema(t) }

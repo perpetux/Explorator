@@ -8,12 +8,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
-private fun icona(tracciato: String) = ImageVector.Builder(
+private fun icona(tracciato: String, spessore: Float = 1.7f) = ImageVector.Builder(
     defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
 ).addPath(
     pathData = PathParser().parsePathString(tracciato).toNodes(),
     stroke = SolidColor(Color.Black),
-    strokeLineWidth = 1.7f,
+    strokeLineWidth = spessore,
     strokeLineCap = StrokeCap.Round,
     strokeLineJoin = StrokeJoin.Round,
 ).build()
@@ -30,7 +30,7 @@ object Icone {
     val srv = icona("M4 4h16v6.500H4zM4 13.500h16V20H4zM7.500 7.200h.01M7.500 16.800h.01")
     val nas = icona("M5 3h14v18H5zM5 16h14M9 6.500v6M15 6.500v6M8.500 18.500h.01")
     val cerca = icona("M10.500 4a6.500 6.500 0 1 1 0 13 6.500 6.500 0 0 1 0-13M15.500 15.500 20 20")
-    val menu = icona("M12 5.5h.01M12 12h.01M12 18.5h.01")
+    val menu = icona("M12 5.5h.01M12 12h.01M12 18.5h.01", 3f)
     val piu = icona("M12 5v14M5 12h14")
     val copia = icona("M8 8h12v12H8zM16 8V4H4v12h4")
     val sposta = icona("M4 12h15M13 6l6 6-6 6")

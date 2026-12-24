@@ -93,7 +93,7 @@ sh(f'rm -rf {R}; mkdir -p {R}/partenza/interna {R}/arrivo /sdcard/DCIM/Camera; c
 for i in range(8):
     if os.path.exists(f'/tmp/foto{i}.png'):
         adb('push', f'/tmp/foto{i}.png', f'/sdcard/DCIM/Camera/IMG_2026122{i}_0932.png')
-sh('settings put system accelerometer_rotation 0; settings put system user_rotation 0; cmd uimode night no')
+sh('wm user-rotation lock 0; cmd uimode night no')
 adb('logcat', '-c')
 sh(f'am start -n {PKG}/.MainActivity')
 
@@ -148,7 +148,7 @@ print('OK  ricerca')
 tocca('Close')
 
 # Orizzontale: due pannelli e trascinamento
-sh('settings put system user_rotation 1')
+sh('wm user-rotation lock 1')
 time.sleep(3)
 META = max(b[2] for _, _, b in nodi()) // 2
 foto('06-orizzontale')
@@ -184,7 +184,7 @@ foto('11-foto-chiaro')
 sh('cmd uimode night yes')
 time.sleep(2)
 foto('12-foto-scuro')
-sh('settings put system user_rotation 0')
+sh('wm user-rotation lock 0')
 time.sleep(3)
 foto('13-verticale-scuro')
 nomi = [d for _, d, _ in nodi() if d.startswith('IMG_')]
