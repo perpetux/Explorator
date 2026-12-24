@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -49,13 +50,12 @@ import com.perpetux.explorator.Modello
 import com.perpetux.explorator.Ordine
 import com.perpetux.explorator.Pannello
 import com.perpetux.explorator.R
-import com.perpetux.explorator.Tema
 import com.perpetux.explorator.nucleo.Azione
 import com.perpetux.explorator.nucleo.Conflitto
 import java.io.File
 
 @Composable
-private fun Scelta(titolo: String, chiudi: () -> Unit, vararg scelte: Pair<Int, () -> Unit>) = AlertDialog(
+fun Scelta(titolo: String, chiudi: () -> Unit, vararg scelte: Pair<Int, () -> Unit>) = AlertDialog(
     onDismissRequest = chiudi,
     title = { Text(titolo, maxLines = 3, overflow = TextOverflow.Ellipsis) },
     confirmButton = {
@@ -118,13 +118,13 @@ private fun Titolo(nome: Int) = Text(
 
 /** Scelte alternative in fila, tutte visibili insieme. */
 @Composable
-private fun Fila(contenuto: @Composable RowScope.() -> Unit) = Row(
+fun Fila(contenuto: @Composable RowScope.() -> Unit) = Row(
     Modifier.fillMaxWidth().padding(horizontal = 16.dp).background(LocalColori.current.barra, RoundedCornerShape(14.dp)).padding(4.dp),
     content = contenuto,
 )
 
 @Composable
-private fun RowScope.Opzione(nome: Int, scelta: Boolean, icona: ImageVector? = null, azione: () -> Unit) {
+fun RowScope.Opzione(nome: String, scelta: Boolean, icona: ImageVector? = null, azione: () -> Unit) {
     val c = LocalColori.current
     val colore = if (scelta) c.suAccento else c.testo
     Row(
@@ -133,7 +133,7 @@ private fun RowScope.Opzione(nome: Int, scelta: Boolean, icona: ImageVector? = n
         Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {
         if (icona != null) Icon(icona, null, Modifier.size(17.dp), tint = colore)
-        Text(stringResource(nome), color = colore, fontSize = 13.5.sp, maxLines = 1)
+        Text(nome, color = colore, fontSize = 13.5.sp, maxLines = 1)
     }
 }
 
@@ -146,9 +146,38 @@ private fun Comandi(nome: Int, icona: ImageVector, azione: () -> Unit) = Row(
     Text(stringResource(nome), color = LocalColori.current.testo, fontSize = 16.sp)
 }
 
+val ordini = listOf(
+    Ordine.NOME to R.string.nome, Ordine.DATA to R.string.data, Ordine.DIMENSIONE to R.string.dimensione, Ordine.TIPO to R.string.tipo,
+)
+
+/** Scegliere di nuovo lo stesso ordine lo inverte. */
+@Composable
+fun FilaOrdine(ordine: Ordine, inverso: Boolean, scegli: (Ordine) -> Unit) = Fila {
+    for ((o, nome) in ordini) Opzione(stringResource(nome), ordine == o, if (ordine != o) null else if (inverso) Icone.su else Icone.giu) { scegli(o) }
+}
+
+@Composable
+fun Interruttore(nome: Int, acceso: Boolean, cambia: () -> Unit) {
+    val c = LocalColori.current
+    Row(
+        Modifier.fillMaxWidth().toggleable(acceso, role = Role.Switch) { cambia() }.heightIn(min = 56.dp).padding(horizontal = 16.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Text(stringResource(nome), Modifier.weight(1f), color = c.testo, fontSize = 16.sp)
+        Switch(
+            acceso, null,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = c.accento, checkedThumbColor = c.suAccento,
+                uncheckedTrackColor = c.barra, uncheckedThumbColor = c.secondario, uncheckedBorderColor = c.secondario,
+            ),
+        )
+    }
+}
+
+/** Comandi della cartella aperta. [vista]: nei pannelli stretti il tasto griglia/elenco non sta nella testata. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MenuPannello(m: Modello, p: Pannello) {
+fun MenuPannello(m: Modello, p: Pannello, vista: Boolean) {
     val c = LocalColori.current
     var aperto by remember { mutableStateOf(false) }
     var nuova by remember { mutableStateOf(false) }
@@ -157,44 +186,19 @@ fun MenuPannello(m: Modello, p: Pannello) {
         { aperto = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.sfondo,
     ) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
-            if (p.cartella == null) {
-                // Il tema riguarda tutta l'app: sta nella schermata delle fonti.
-                Titolo(R.string.tema)
-                Fila {
-                    Opzione(R.string.tema_sistema, m.tema == Tema.SISTEMA) { m.scegliTema(Tema.SISTEMA) }
-                    Opzione(R.string.tema_chiaro, m.tema == Tema.CHIARO) { m.scegliTema(Tema.CHIARO) }
-                    Opzione(R.string.tema_scuro, m.tema == Tema.SCURO) { m.scegliTema(Tema.SCURO) }
-                }
-                return@Column
-            }
             Comandi(R.string.nuova_cartella, Icone.piu) { aperto = false; nuova = true }
             Comandi(R.string.seleziona_tutto, Icone.tutto) { aperto = false; p.selezione = p.voci.mapTo(HashSet()) { it.percorso } }
-            Titolo(R.string.vista)
-            Fila {
-                Opzione(R.string.elenco, !p.griglia, Icone.elenco) { m.scegliGriglia(p, false) }
-                Opzione(R.string.griglia, p.griglia, Icone.griglia) { m.scegliGriglia(p, true) }
+            if (vista) {
+                Titolo(R.string.vista)
+                Fila {
+                    Opzione(stringResource(R.string.elenco), !p.griglia, Icone.elenco) { m.scegliGriglia(p, false) }
+                    Opzione(stringResource(R.string.griglia), p.griglia, Icone.griglia) { m.scegliGriglia(p, true) }
+                }
             }
             Titolo(R.string.ordina)
-            Fila {
-                for ((o, nome) in listOf(
-                    Ordine.NOME to R.string.nome, Ordine.DATA to R.string.data,
-                    Ordine.DIMENSIONE to R.string.dimensione, Ordine.TIPO to R.string.tipo,
-                )) Opzione(nome, p.ordine == o, if (p.ordine != o) null else if (p.inverso) Icone.su else Icone.giu) { m.scegliOrdine(p, o) }
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp).toggleable(m.nascosti, role = Role.Switch) { m.cambiaNascosti() }
-                    .heightIn(min = 56.dp).padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.nascosti), Modifier.weight(1f), color = c.testo, fontSize = 16.sp)
-                Switch(
-                    m.nascosti, null,
-                    colors = SwitchDefaults.colors(
-                        checkedTrackColor = c.accento, checkedThumbColor = c.suAccento,
-                        uncheckedTrackColor = c.barra, uncheckedThumbColor = c.secondario, uncheckedBorderColor = c.secondario,
-                    ),
-                )
-            }
+            FilaOrdine(p.ordine, p.inverso) { m.scegliOrdine(p, it) }
+            Spacer(Modifier.height(8.dp))
+            Comandi(R.string.impostazioni, Icone.imp) { aperto = false; m.apriImpostazioni() }
         }
     }
     if (nuova) ChiediNome(R.string.nuova_cartella, R.string.crea, "", { nuova = false }) { m.creaCartella(p, it) }

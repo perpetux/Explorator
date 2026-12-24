@@ -2,6 +2,12 @@ package com.perpetux.explorator.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +26,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -84,7 +91,7 @@ fun Tasto(icona: ImageVector, nome: String, m: Modifier = Modifier, azione: () -
 }
 
 @Composable
-fun Schermata(m: Modello, chiediNotifiche: () -> Unit) {
+fun Schermata(m: Modello, chiediNotifiche: () -> Unit) = CompositionLocalProvider(LocalAnteprime provides m.anteprime) {
     val c = LocalColori.current
     val attivita = LocalActivity.current
     val avvisi = remember { SnackbarHostState() }
@@ -128,6 +135,10 @@ fun Schermata(m: Modello, chiediNotifiche: () -> Unit) {
             }
         }
         m.trascinamento?.let { Fantasma(m) }
+        AnimatedVisibility(
+            m.impostazioni, enter = fadeIn(tween(160)) + slideInHorizontally(tween(220)) { it / 8 },
+            exit = fadeOut(tween(120)) + slideOutHorizontally(tween(180)) { it / 8 },
+        ) { Impostazioni(m, affiancati) }
     }
     Dialoghi(m)
 }

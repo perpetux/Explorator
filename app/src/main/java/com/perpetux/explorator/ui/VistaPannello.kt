@@ -79,6 +79,9 @@ private fun icona(v: Voce) = when {
     else -> Icone.file
 }
 
+/** Falso: al posto delle anteprime si vedono le icone del tipo. */
+val LocalAnteprime = staticCompositionLocalOf { true }
+
 private fun foto(v: Voce) = !v.cartella && (v.estensione in IMMAGINI || v.estensione in VIDEO)
 private fun pdf(v: Voce) = !v.cartella && v.estensione == "pdf"
 
@@ -122,7 +125,7 @@ fun VistaPannello(m: Modello, p: Pannello, due: Boolean, fondo: Dp, mod: Modifie
 /** Nella griglia le cartelle sono tessere basse e larghe, i file quadrati: due misure sulla stessa griglia. */
 @Composable
 private fun Voci(m: Modello, p: Pannello, cartella: String, fondo: Dp) = BoxWithConstraints {
-    val perFile = (maxWidth / 112.dp).toInt().coerceAtLeast(2)
+    val perFile = (maxWidth / listOf(84.dp, 112.dp, 160.dp)[m.misura]).toInt().coerceAtLeast(2)
     val perCartella = (maxWidth / 165.dp).toInt().coerceAtLeast(1)
     val spazio = if (p.griglia) 6.dp else 0.dp
     LazyVerticalGrid(
@@ -133,7 +136,7 @@ private fun Voci(m: Modello, p: Pannello, cartella: String, fondo: Dp) = BoxWith
         verticalArrangement = Arrangement.spacedBy(spazio),
     ) {
         // Tra le foto della fotocamera i nomi sono solo date e numeri: lì si vedono solo le immagini.
-        val nomi = !m.fotocamera(cartella) || !p.cerca.isNullOrBlank()
+        val nomi = m.nomiFotocamera || !m.fotocamera(cartella) || !p.cerca.isNullOrBlank()
         // Le cartelle vengono sempre prime; i file cominciano su una riga nuova anche se le cartelle sono dispari.
         val cartelle = p.voci.takeWhile { it.cartella }
         val file = p.voci.drop(cartelle.size)
@@ -199,7 +202,7 @@ private fun Modifier.gesti(m: Modello, p: Pannello, v: Voce): Modifier {
                     if (t == null) {
                         if (eraScelto) p.selezione -= v.percorso
                     } else if (dove != null && dove !in t.percorsi && t.percorsi.any { File(it).parent != dove }) {
-                        m.rilascio = t to dove
+                        m.rilascia(t, dove)
                     }
                 },
                 onDragCancel = { m.trascinamento = null },
@@ -338,7 +341,7 @@ fun Anteprima(v: Voce, mod: Modifier) {
     val segno: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize(), Alignment.Center) { Segno(v, 24.dp) }
     }
-    if (foto(v) || pdf(v)) SubcomposeAsyncImage(
+    if (LocalAnteprime.current && (foto(v) || pdf(v))) SubcomposeAsyncImage(
         remember(v) {
             // Il primo fotogramma di un video è spesso nero, e senza OPTION_CLOSEST Android torna a quello.
             ImageRequest.Builder(contesto).data(File(v.percorso)).videoFramePercent(.15)
@@ -350,7 +353,8 @@ fun Anteprima(v: Voce, mod: Modifier) {
 }
 
 @Composable
-private fun Testata(m: Modello, p: Pannello, cartella: String, vivo: Boolean) {
+private fun Testata(m: Modello, p: Pannello, cartella: String, vivo: Boolean) = BoxWithConstraints {
+    val stretta = maxWidth < 300.dp
     val c = LocalColori.current
     val cerca = p.cerca
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 4.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -389,7 +393,11 @@ private fun Testata(m: Modello, p: Pannello, cartella: String, vivo: Boolean) {
             )
         }
         Tasto(Icone.cerca, stringResource(R.string.cerca)) { m.cercaIn(p, "") }
-        MenuPannello(m, p)
+        // Il tasto mostra la vista a cui si passa.
+        if (!stretta) Tasto(
+            if (p.griglia) Icone.elenco else Icone.griglia, stringResource(if (p.griglia) R.string.elenco else R.string.griglia),
+        ) { m.scegliGriglia(p, !p.griglia) }
+        MenuPannello(m, p, stretta)
     }
 }
 
@@ -399,7 +407,7 @@ private fun Fonti(m: Modello, p: Pannello, vivo: Boolean, fondo: Dp) {
     val contesto = LocalContext.current
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 18.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.sorgenti), Modifier.weight(1f), color = if (vivo) c.testo else c.secondario, fontFamily = Titoli, fontWeight = FontWeight(680), fontSize = 25.sp)
-        MenuPannello(m, p)
+        Tasto(Icone.imp, stringResource(R.string.impostazioni)) { m.apriImpostazioni() }
     }
     LazyColumn(contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = fondo), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         items(m.luoghi, key = { it.percorso }) { l ->

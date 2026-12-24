@@ -39,6 +39,7 @@ import java.text.Collator
 
 enum class Ordine { NOME, DATA, DIMENSIONE, TIPO }
 enum class Tema { SISTEMA, CHIARO, SCURO }
+enum class Sezione { ASPETTO, CARTELLE, PANNELLI, TRASFERIMENTI, INFORMAZIONI }
 
 data class Luogo(
     val percorso: String, val nome: String, val icona: ImageVector,
@@ -85,6 +86,34 @@ class Modello(app: Application) : AndroidViewModel(app) {
         private set
     var dueInVerticale by mutableStateOf(pref.getBoolean("due", false))
         private set
+    var grigliaBase by mutableStateOf(pref.getBoolean("griglia", false))
+        private set
+    var ordineBase by mutableStateOf(Ordine.entries[pref.getInt("ordine", 0) / 2])
+        private set
+    var inversoBase by mutableStateOf(pref.getInt("ordine", 0) % 2 == 1)
+        private set
+    /** Tessere della griglia: 0 piccole, 1 medie, 2 grandi. */
+    var misura by mutableIntStateOf(pref.getInt("misura", 1))
+        private set
+    var anteprime by mutableStateOf(pref.getBoolean("anteprime", true))
+        private set
+    var nomiFotocamera by mutableStateOf(pref.getBoolean("nomiFotocamera", false))
+        private set
+    var riapri by mutableStateOf(pref.getBoolean("riapri", true))
+        private set
+    /** Dopo un trascinamento: 0 chiede, 1 copia, 2 sposta. */
+    var alRilascio by mutableIntStateOf(pref.getInt("rilascio", 0))
+        private set
+    /** Se il nome c'è già: 0 chiede, 1 tiene entrambi, 2 salta. */
+    var seEsiste by mutableIntStateOf(pref.getInt("esiste", 0))
+        private set
+    /** Cartelle con una vista o un ordine scelti apposta. */
+    var personalizzate by mutableIntStateOf(0)
+        private set
+    var impostazioni by mutableStateOf(false)
+        private set
+    /** Sezione aperta delle impostazioni; nulla vuol dire l'elenco delle sezioni. */
+    var sezione by mutableStateOf<Sezione?>(null)
     var divisione by mutableFloatStateOf(pref.getFloat("divisione", .5f))
     var divisioneV by mutableFloatStateOf(pref.getFloat("divisioneV", .5f))
 
@@ -116,7 +145,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
             luoghi = withContext(Dispatchers.IO) { cercaLuoghi() }
             if (!avviato) {
                 avviato = true
-                for (p in pannelli) pref.getString("cartella${p.numero}", null)
+                if (riapri) for (p in pannelli) pref.getString("cartella${p.numero}", null)
                     ?.takeIf { File(it).isDirectory }?.let { vai(p, it) }
             } else aggiorna()
         }
@@ -157,13 +186,20 @@ class Modello(app: Application) : AndroidViewModel(app) {
         p.cartella = cartella
         pref.edit().putString("cartella${p.numero}", cartella).apply()
         if (cartella != null) {
-            val o = ordini.getInt(cartella, 0)
-            p.ordine = Ordine.entries[o / 2]
-            p.inverso = o % 2 == 1
-            p.griglia = viste.getBoolean(cartella, fotocamera(cartella))
+            leggiVista(p, cartella)
         }
         leggi(p)
     }
+
+    /** Vista e ordine: quelli scelti per la cartella, altrimenti quelli predefiniti. */
+    private fun leggiVista(p: Pannello, cartella: String) {
+        val o = ordini.getInt(cartella, codice(ordineBase, inversoBase))
+        p.ordine = Ordine.entries[o / 2]
+        p.inverso = o % 2 == 1
+        p.griglia = viste.getBoolean(cartella, grigliaBase || fotocamera(cartella))
+    }
+
+    private fun codice(o: Ordine, inverso: Boolean) = o.ordinal * 2 + if (inverso) 1 else 0
 
     fun aggiorna() { for (p in pannelli) leggi(p) }
 
@@ -228,12 +264,44 @@ class Modello(app: Application) : AndroidViewModel(app) {
     }
 
     // Impostazioni
+    fun apriImpostazioni() {
+        personalizzate = (ordini.all.keys + viste.all.keys).size
+        sezione = null
+        impostazioni = true
+    }
+    fun chiudiImpostazioni() { impostazioni = false }
+
+    /** Le cartelle aperte seguono subito i nuovi valori predefiniti. */
+    private fun rileggiViste() {
+        for (p in pannelli) p.cartella?.let { leggiVista(p, it) }
+        aggiorna()
+    }
+    fun scegliGrigliaBase(si: Boolean) { grigliaBase = si; pref.edit().putBoolean("griglia", si).apply(); rileggiViste() }
+    fun scegliOrdineBase(o: Ordine) {
+        inversoBase = ordineBase == o && !inversoBase
+        ordineBase = o
+        pref.edit().putInt("ordine", codice(o, inversoBase)).apply()
+        rileggiViste()
+    }
+    fun dimenticaViste() {
+        ordini.edit().clear().apply()
+        viste.edit().clear().apply()
+        personalizzate = 0
+        rileggiViste()
+    }
+    fun scegliMisura(i: Int) { misura = i; pref.edit().putInt("misura", i).apply() }
+    fun cambiaAnteprime() { anteprime = !anteprime; pref.edit().putBoolean("anteprime", anteprime).apply() }
+    fun cambiaNomiFotocamera() { nomiFotocamera = !nomiFotocamera; pref.edit().putBoolean("nomiFotocamera", nomiFotocamera).apply() }
+    fun cambiaRiapri() { riapri = !riapri; pref.edit().putBoolean("riapri", riapri).apply() }
+    fun scegliRilascio(i: Int) { alRilascio = i; pref.edit().putInt("rilascio", i).apply() }
+    fun scegliSeEsiste(i: Int) { seEsiste = i; pref.edit().putInt("esiste", i).apply() }
+
     fun scegliTema(t: Tema) { tema = t; pref.edit().putInt("tema", t.ordinal).apply() }
     /** Vale per la cartella aperta; scegliere di nuovo lo stesso ordine lo inverte. */
     fun scegliOrdine(p: Pannello, o: Ordine) {
         p.inverso = p.ordine == o && !p.inverso
         p.ordine = o
-        p.cartella?.let { ordini.edit().putInt(it, o.ordinal * 2 + if (p.inverso) 1 else 0).apply() }
+        p.cartella?.let { ordini.edit().putInt(it, codice(o, p.inverso)).apply() }
         leggi(p, daCapo = true)
     }
     fun cambiaNascosti() { nascosti = !nascosti; pref.edit().putBoolean("nascosti", nascosti).apply(); aggiorna() }
@@ -267,6 +335,12 @@ class Modello(app: Application) : AndroidViewModel(app) {
     }
 
     // Operazioni
+    fun rilascia(t: Trascinamento, dove: String) = when (alRilascio) {
+        1 -> chiedi(Azione.COPIA, t.percorsi, dove)
+        2 -> chiedi(Azione.SPOSTA, t.percorsi, dove)
+        else -> rilascio = t to dove
+    }
+
     fun chiedi(azione: Azione, percorsi: List<String>, cartella: String) {
         val r = Richiesta(azione, FonteLocale, percorsi, FonteLocale, cartella)
         viewModelScope.launch {
@@ -274,7 +348,12 @@ class Modello(app: Application) : AndroidViewModel(app) {
             val gia = withContext(Dispatchers.IO) {
                 percorsi.map { File(cartella, File(it).name) }.filter { it.path !in percorsi && it.exists() }.map { it.name }
             }
-            if (gia.isEmpty()) coda.aggiungi(r) else { esistenti = gia; conflitto = r }
+            when {
+                gia.isEmpty() -> coda.aggiungi(r)
+                seEsiste == 1 -> coda.aggiungi(r.copy(conflitto = Conflitto.TIENI_ENTRAMBI))
+                seEsiste == 2 -> coda.aggiungi(r.copy(conflitto = Conflitto.SALTA))
+                else -> { esistenti = gia; conflitto = r }
+            }
         }
         pannelli.forEach { it.selezione = emptySet() }
     }

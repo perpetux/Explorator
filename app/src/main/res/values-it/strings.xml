@@ -49,6 +49,36 @@
     <string name="nessuna_app">Nessuna app può aprire questo file</string>
     <string name="trasferimenti">Trasferimenti</string>
     <string name="selezionato">Selezionato</string>
+    <string name="impostazioni">Impostazioni</string>
+    <string name="aspetto">Aspetto</string>
+    <string name="elenchi">Elenchi e griglie</string>
+    <string name="pannelli">Pannelli</string>
+    <string name="copia_sposta">Copia e sposta</string>
+    <string name="informazioni">Informazioni</string>
+    <string name="lingua">Lingua</string>
+    <string name="vista_base">Vista predefinita</string>
+    <string name="ordine_base">Ordine predefinito</string>
+    <string name="dimentica">Ripristina cartelle personalizzate</string>
+    <string name="ripristina">Ripristina</string>
+    <string name="misura_griglia">Grandezza della griglia</string>
+    <string name="piccola">Piccola</string>
+    <string name="media">Media</string>
+    <string name="grande">Grande</string>
+    <string name="anteprime">Anteprime</string>
+    <string name="nomi_fotocamera">Nomi sotto le foto della fotocamera</string>
+    <string name="un_pannello">Un pannello</string>
+    <string name="due_in_verticale">Due pannelli in verticale</string>
+    <string name="riapri">Riapri le ultime cartelle</string>
+    <string name="pareggia">Pannelli uguali</string>
+    <string name="al_rilascio">Dopo il trascinamento</string>
+    <string name="se_esiste">Se il nome esiste già</string>
+    <string name="chiedi">Chiedi</string>
+    <string name="versione">Versione</string>
+    <string name="codice">Codice sorgente</string>
+    <string name="licenza">Licenza</string>
+    <string name="segnala">Segnala un problema</string>
+    <string name="accesso_file">Accesso ai file</string>
+    <string name="notifiche">Notifiche</string>
     <plurals name="elementi">
         <item quantity="one">%d elemento</item>
         <item quantity="many">%d elementi</item>
@@ -73,5 +103,10 @@
         <item quantity="one">%d in attesa</item>
         <item quantity="many">%d in attesa</item>
         <item quantity="other">%d in attesa</item>
+    </plurals>
+    <plurals name="cartelle">
+        <item quantity="one">%d cartella</item>
+        <item quantity="many">%d cartelle</item>
+        <item quantity="other">%d cartelle</item>
     </plurals>
 </resources>

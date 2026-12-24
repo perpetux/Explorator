@@ -50,6 +50,36 @@
     <string name="nessuna_app">No app can open this file</string>
     <string name="trasferimenti">Transfers</string>
     <string name="selezionato">Selected</string>
+    <string name="impostazioni">Settings</string>
+    <string name="aspetto">Appearance</string>
+    <string name="elenchi">Lists and grids</string>
+    <string name="pannelli">Panels</string>
+    <string name="copia_sposta">Copy and move</string>
+    <string name="informazioni">About</string>
+    <string name="lingua">Language</string>
+    <string name="vista_base">Default view</string>
+    <string name="ordine_base">Default sort</string>
+    <string name="dimentica">Reset customized folders</string>
+    <string name="ripristina">Reset</string>
+    <string name="misura_griglia">Grid size</string>
+    <string name="piccola">Small</string>
+    <string name="media">Medium</string>
+    <string name="grande">Large</string>
+    <string name="anteprime">Thumbnails</string>
+    <string name="nomi_fotocamera">Names under camera photos</string>
+    <string name="un_pannello">One panel</string>
+    <string name="due_in_verticale">Two panels in portrait</string>
+    <string name="riapri">Reopen last folders</string>
+    <string name="pareggia">Equal panels</string>
+    <string name="al_rilascio">After dragging</string>
+    <string name="se_esiste">If the name already exists</string>
+    <string name="chiedi">Ask</string>
+    <string name="versione">Version</string>
+    <string name="codice">Source code</string>
+    <string name="licenza">License</string>
+    <string name="segnala">Report a problem</string>
+    <string name="accesso_file">File access</string>
+    <string name="notifiche">Notifications</string>
     <plurals name="elementi">
         <item quantity="one">%d item</item>
         <item quantity="other">%d items</item>
@@ -69,5 +99,9 @@
     <plurals name="in_attesa">
         <item quantity="one">%d waiting</item>
         <item quantity="other">%d waiting</item>
+    </plurals>
+    <plurals name="cartelle">
+        <item quantity="one">%d folder</item>
+        <item quantity="other">%d folders</item>
     </plurals>
 </resources>
