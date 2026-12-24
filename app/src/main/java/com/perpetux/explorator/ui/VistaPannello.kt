@@ -1,5 +1,6 @@
 package com.perpetux.explorator.ui
 
+import android.media.MediaMetadataRetriever
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.compose.foundation.background
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
+import coil.request.videoFrameOption
 import coil.request.videoFramePercent
 import com.perpetux.explorator.Modello
 import com.perpetux.explorator.Pannello
@@ -338,8 +340,9 @@ fun Anteprima(v: Voce, mod: Modifier) {
     }
     if (foto(v) || pdf(v)) SubcomposeAsyncImage(
         remember(v) {
-            // Il primo fotogramma di un video è spesso nero.
-            ImageRequest.Builder(contesto).data(File(v.percorso)).videoFramePercent(.15).build()
+            // Il primo fotogramma di un video è spesso nero, e senza OPTION_CLOSEST Android torna a quello.
+            ImageRequest.Builder(contesto).data(File(v.percorso)).videoFramePercent(.15)
+                .videoFrameOption(MediaMetadataRetriever.OPTION_CLOSEST).build()
         },
         v.nome, mod, contentScale = ContentScale.Crop,
         alignment = if (pdf(v)) Alignment.TopCenter else Alignment.Center, loading = { segno() }, error = { segno() },
