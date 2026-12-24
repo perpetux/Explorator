@@ -47,7 +47,14 @@ def trova(t, quale=0, attesa=12, destra=None):
     """Punto da toccare per il testo o la descrizione [t]; [destra] limita la ricerca a un pannello."""
     fine = time.time() + attesa
     while True:
-        r = [centro(b) for x, d, b in nodi() if t in (x, d) and b[2] > b[0]]
+        visti = nodi()
+        if any(x.startswith('Pixel Launcher isn') for x, _, _ in visti):
+            # Si è bloccata la schermata iniziale dell'emulatore, non l'app: si chiude l'avviso.
+            x, y = next(centro(b) for x, _, b in visti if x == 'Wait')
+            sh(f'input tap {x} {y}')
+            time.sleep(1)
+            continue
+        r = [centro(b) for x, d, b in visti if t in (x, d) and b[2] > b[0]]
         if destra is not None:
             # La barra delle fonti, al centro, non appartiene a nessun pannello.
             r = [p for p in r if (p[0] > META) == destra and abs(p[0] - META) > 180]
