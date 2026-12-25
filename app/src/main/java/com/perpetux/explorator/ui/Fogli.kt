@@ -30,6 +30,7 @@ import com.perpetux.explorator.R
 import com.perpetux.explorator.nucleo.Azione
 import com.perpetux.explorator.nucleo.Motivo
 import com.perpetux.explorator.nucleo.Voce
+import com.perpetux.explorator.salva.FonteCondivisa
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,7 +66,7 @@ fun FoglioFalliti(m: Modello) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 7.dp)) {
                         Text(File(e.percorso).name, color = c.testo, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                         Text(
-                            stringResource(motivo(e.motivo)) + " · " + m.leggibile(File(e.percorso).parent.orEmpty()),
+                            listOfNotNull(stringResource(motivo(e.motivo)), File(e.percorso).parent?.let(m::leggibile)).joinToString(" · "),
                             color = c.secondario, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
                         )
                     }
@@ -75,7 +76,8 @@ fun FoglioFalliti(m: Modello) {
                 TextButton({ m.chiudiFalliti(f) }) { Text(stringResource(R.string.chiudi)) }
                 if (f.richiesta.azione == Azione.CESTINA) TextButton({ sicuro = true }) { Text(stringResource(R.string.elimina_sempre)) }
                 Spacer(Modifier.width(8.dp))
-                Button({ m.riprova(f) }, colors = ButtonDefaults.buttonColors(c.accento, c.suAccento)) { Text(stringResource(R.string.riprova)) }
+                // I file di altre app si possono leggere una volta sola: vanno condivisi di nuovo.
+                if (f.richiesta.origine !is FonteCondivisa) Button({ m.riprova(f) }, colors = ButtonDefaults.buttonColors(c.accento, c.suAccento)) { Text(stringResource(R.string.riprova)) }
             }
         }
     }

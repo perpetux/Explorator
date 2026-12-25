@@ -1,5 +1,6 @@
 package com.perpetux.explorator
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.media.MediaScannerConnection
@@ -11,6 +12,8 @@ import com.perpetux.explorator.nucleo.Esito
 import com.perpetux.explorator.nucleo.Motivo
 import com.perpetux.explorator.nucleo.Motore
 import com.perpetux.explorator.nucleo.Richiesta
+import com.perpetux.explorator.salva.FonteCondivisa
+import com.perpetux.explorator.salva.avvisaSalvato
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -45,13 +48,21 @@ class Coda(private val contesto: Context) {
     /** Se la schermata è chiusa gli esiti aspettano: si vedono alla riapertura. */
     val finiti = esiti.receiveAsFlow()
 
+    /**
+     * [concessioni]: file di altre app che il servizio deve poter leggere anche a schermata chiusa.
+     * Falso se Android rifiuta il servizio (app in background): il lavoro prosegue comunque.
+     */
     @Synchronized
-    fun aggiungi(r: Richiesta) {
+    fun aggiungi(r: Richiesta, concessioni: ClipData? = null): Boolean {
         val l = Lavoro(prossimo++, r)
         lavori.update { it + l }
         if (inCorso == null) avvia()
-        // Se Android rifiuta il servizio (app in background) il lavoro prosegue comunque.
-        runCatching { ContextCompat.startForegroundService(contesto, Intent(contesto, ServizioCoda::class.java)) }
+        val i = Intent(contesto, ServizioCoda::class.java)
+        if (concessioni != null) {
+            i.clipData = concessioni
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return runCatching { ContextCompat.startForegroundService(contesto, i) }.isSuccess
     }
 
     @Synchronized
@@ -100,7 +111,9 @@ class Coda(private val contesto: Context) {
                 if (l.richiesta.arrivo === FonteLocale && esito.toccati.isNotEmpty()) {
                     MediaScannerConnection.scanFile(contesto, esito.toccati.toTypedArray(), null, null)
                 }
-                esiti.trySend(Finito(l.richiesta, esito, annullata = fatto == null))
+                val f = Finito(l.richiesta, esito, annullata = fatto == null)
+                esiti.trySend(f)
+                if (l.richiesta.origine is FonteCondivisa) runCatching { avvisaSalvato(contesto, f) }
                 lavori.update { it - l }
                 avvia()
             }

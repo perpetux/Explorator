@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
@@ -12,6 +13,7 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.perpetux.explorator.nucleo.frazione
+import com.perpetux.explorator.salva.avvisaInterrotto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,9 +34,7 @@ class ServizioCoda : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CANALE, getString(R.string.trasferimenti), NotificationManager.IMPORTANCE_LOW),
-        )
+        canale(this)
     }
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
@@ -45,6 +45,8 @@ class ServizioCoda : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // Android ha chiuso l'app a metà e riconsegna la richiesta: la coda però è persa.
+        if (flags and START_FLAG_REDELIVERY != 0 && (application as App).coda.lavori.value.isEmpty()) avvisaInterrotto(this)
         giro?.cancel()
         giro = ambito.launch {
             val coda = (application as App).coda
@@ -57,7 +59,8 @@ class ServizioCoda : Service() {
             ServiceCompat.stopForeground(this@ServizioCoda, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf(id)
         }
-        return START_NOT_STICKY
+        // Con START_NOT_STICKY i permessi sui file di altre app finirebbero subito.
+        return if (i?.clipData != null) START_REDELIVER_INTENT else START_NOT_STICKY
     }
 
     // Android 15: dopo sei ore al giorno il servizio deve fermarsi. La coda resta in pausa, si riprende dall'app.
@@ -86,5 +89,10 @@ class ServizioCoda : Service() {
             .build()
     }
 
-    private companion object { const val CANALE = "coda" }
+    companion object {
+        const val CANALE = "coda"
+        fun canale(c: Context) = c.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CANALE, c.getString(R.string.trasferimenti), NotificationManager.IMPORTANCE_LOW),
+        )
+    }
 }

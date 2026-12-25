@@ -56,7 +56,7 @@ object FonteLocale : Fonte {
     override fun leggi(percorso: String): InputStream = File(percorso).inputStream()
 
     override fun scrivi(cartella: String, nome: String, sostituisci: Boolean): Scrittura {
-        val arrivo = File(cartella, nome)
+        val arrivo = File(cartella, controlla(nome))
         val parziale = File.createTempFile(INIZIO, PARZIALE, File(cartella))
         val nota = registro?.let { r -> File(r, parziale.name).also { n -> runCatching { r.mkdirs(); n.writeText(parziale.path) } } }
         val uscita = FileOutputStream(parziale)

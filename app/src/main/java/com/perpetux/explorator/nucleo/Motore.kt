@@ -42,7 +42,7 @@ fun motivo(e: Exception): Motivo {
     return when {
         "ENOSPC" in t || "No space left" in t -> Motivo.SPAZIO
         "EFBIG" in t || "File too large" in t -> Motivo.TROPPO_GRANDE
-        e is AccessDeniedException || "EACCES" in t || "EPERM" in t || "ermission denied" in t || "not permitted" in t ||
+        e is AccessDeniedException || e is SecurityException || "EACCES" in t || "EPERM" in t || "ermission denied" in t || "not permitted" in t ||
             "EROFS" in t || "Read-only file system" in t -> Motivo.NEGATO
         e is InvalidPathException || "ENAMETOOLONG" in t || "File name too long" in t || "EINVAL" in t || "Invalid argument" in t -> Motivo.NOME
         e is NoSuchFileException || e is FileNotFoundException || "ENOENT" in t || "No such file" in t -> Motivo.SPARITO
@@ -70,6 +70,12 @@ fun nomeLibero(nome: String, cartella: Boolean, usato: (String) -> Boolean): Str
 fun senzaAnnidati(percorsi: List<String>): List<String> {
     val scelti = percorsi.toHashSet()
     return percorsi.distinct().filter { p -> generateSequence(p.substringBeforeLast('/', "")) { it.substringBeforeLast('/', "") }.takeWhile { it.isNotEmpty() }.none { it in scelti } }
+}
+
+/** Le voci scelte e tutte quelle che stanno tra la prima e l'ultima, nell'ordine in cui si vedono. */
+fun traScelti(voci: List<String>, scelti: Set<String>): Set<String> {
+    val prima = voci.indexOfFirst { it in scelti }
+    return if (prima < 0) scelti else scelti + voci.subList(prima, voci.indexOfLast { it in scelti } + 1)
 }
 
 private fun daSegnalare(e: Exception) = if (e is CancellationException || e is InterruptedException) throw e else motivo(e)

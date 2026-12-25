@@ -117,6 +117,15 @@
     <string name="apri">Open</string>
     <string name="elimina_sempre">Delete permanently</string>
     <string name="nome_non_ammesso">Name not allowed on this storage</string>
+    <string name="salva_in">Save to</string>
+    <string name="salva_in_app">Save to Explorator</string>
+    <string name="salva">Save</string>
+    <string name="altra_cartella">Other folder</string>
+    <string name="nota">Note</string>
+    <string name="salvato_in">Saved to %1$s</string>
+    <string name="salvataggio_interrotto">Saving interrupted</string>
+    <string name="niente_da_salvare">Nothing to save</string>
+    <string name="intervallo">Select range</string>
     <plurals name="copiati">
         <item quantity="one">%d item copied</item>
         <item quantity="other">%d items copied</item>

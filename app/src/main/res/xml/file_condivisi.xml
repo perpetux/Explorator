@@ -1,5 +1,6 @@
 <paths>
     <external-path name="interna" path="." />
     <root-path name="volumi" path="storage/" />
+    <root-path name="usb" path="mnt/media_rw/" />
     <cache-path name="aggiornamento" path="aggiornamento/" />
 </paths>

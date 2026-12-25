@@ -349,6 +349,80 @@ trova('uno.txt')
 esiti.append(True)
 print('OK  cartella sparita')
 
+# «Salva in» dal menu Condividi
+SALVA = f'am start -n {PKG}/.salva.SalvaActivity -a android.intent.action.SEND'
+sh(f'{SALVA} -t text/plain --es android.intent.extra.TEXT https://example.com/pagina --es android.intent.extra.SUBJECT Esempio')
+trova('Save to')
+foto('40-salva-link')
+tocca('Save')
+controlla('salva un link', "tr -d '\\r' < /sdcard/Download/Esempio.url", '[InternetShortcut]\nURL=https://example.com/pagina')
+numero = re.search(r'_id=(\d+)', sh('content query --uri content://media/external/images/media --projection _id'))
+if numero:
+    sh(f'{SALVA} -t image/png --grant-read-uri-permission --eu android.intent.extra.STREAM content://media/external/images/media/{numero[1]}')
+    tocca('Other folder')
+    foto('41-altra-cartella')
+    for x in ('Download', 'prova', 'arrivo'):
+        tocca(x)
+    tocca('Save')
+    controlla('salva una foto', f'ls {R}/arrivo | grep -c png', '1')
+    sh(f'rm {R}/arrivo/*.png')
+else:
+    esiti.append(False)
+    print('NO  nessuna foto da condividere')
+# Un indirizzo che porta ai file privati di Explorator va rifiutato
+sh(f'{SALVA} -t text/plain --eu android.intent.extra.STREAM content://{PKG}.file/interna/Download/Esempio.url')
+trova('Nothing to save')
+esiti.append(True)
+print('OK  indirizzo proprio rifiutato')
+sh('input keyevent 4')
+
+# Selezione a intervallo
+sh(f'cd {R}/partenza; for i in 1 2 3 4 5; do echo $i > s$i.txt; done')
+sh(f'input keyevent 3; am start -n {PKG}/.MainActivity')
+lungo('s1.txt')
+tocca('s4.txt')
+tocca('Select range')
+trova('4 selected')
+foto('42-intervallo')
+esiti.append(True)
+print('OK  selezione a intervallo')
+tocca('Close')
+sh(f'rm {R}/partenza/s?.txt')
+
+# Una scheda SD virtuale: deve comparire, e sparire se la si toglie mentre è aperta
+sh('sm set-virtual-disk true')
+time.sleep(5)
+disco = sh('sm list-disks').split()
+if disco:
+    sh(f'sm partition {disco[0]} public')
+    volume = None
+    for _ in range(20):
+        volume = re.search(r'(public:\S+) mounted (\S+)', sh('sm list-volumes public'))
+        if volume:
+            break
+        time.sleep(1)
+if not disco or not volume:
+    esiti.append(False)
+    print('NO  scheda virtuale non montata', disco, sh('sm list-volumes all'))
+else:
+    sh(f'echo scheda > /storage/{volume[2]}/sulla-scheda.txt')
+    for _ in range(4):
+        tocca('Back')
+    time.sleep(2)
+    foto('43-scheda')
+    scheda = [x for x, _, _ in nodi() if re.search(r'SD|USB|Virtual|' + volume[2], x)]
+    print('Volumi visti:', scheda)
+    tocca(scheda[0] if scheda else 'SD card')
+    trova('sulla-scheda.txt')
+    sh(f'sm unmount {volume[1]}')
+    trova('Phone')
+    foto('44-scheda-tolta')
+    esiti.append(True)
+    print('OK  scheda vista e tolta')
+    for x in ('Phone', 'Download', 'prova', 'partenza'):
+        tocca(x)
+sh('sm set-virtual-disk false')
+
 # Cestino
 for _ in range(4):
     tocca('Back')

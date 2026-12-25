@@ -54,6 +54,8 @@ object Icone {
     val cest = icona("M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13")
     val matita = icona("M4 20l1-4L16 5l3 3L8 19z")
     val ind = icona("M19 12H5M11 6l-6 6 6 6")
+    val usb = icona("M8 10h8v10H8zM10 10V4h4v6M11 6.500h.01M13 6.500h.01")
+    val intervallo = icona("M5 4h14M5 20h14M12 7.500v9M9 10l3-3 3 3M9 14l3 3 3-3")
     val sd = icona("M7 3h8l3 3v15H7zM10 6v3M13 6v3")
     val spunta = icona("M5 12.5l4.5 4.5L19 7.5")
     val chiudi = icona("M6 6l12 12M18 6L6 18")

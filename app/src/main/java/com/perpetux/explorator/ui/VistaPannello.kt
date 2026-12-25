@@ -407,6 +407,7 @@ private fun Testata(m: Modello, p: Pannello, cartella: String, vivo: Boolean, af
         }
         if (scelta) {
             var dettagli by remember { mutableStateOf<List<Voce>?>(null) }
+            if (p.selezione.size > 1 && !stretta) Tasto(Icone.intervallo, stringResource(R.string.intervallo)) { m.intervallo(p) }
             Tasto(Icone.tutto, stringResource(R.string.seleziona_tutto)) { p.selezione = p.voci.mapTo(HashSet()) { it.percorso } }
             Tasto(Icone.info, stringResource(R.string.dettagli)) { dettagli = p.voci.filter { it.percorso in p.selezione } }
             dettagli?.let { FoglioDettagli(m, it) { dettagli = null } }

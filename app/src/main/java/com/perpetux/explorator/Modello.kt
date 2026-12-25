@@ -4,13 +4,14 @@ import android.app.Application
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.icu.text.Collator
 import android.icu.text.RuleBasedCollator
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Environment
-import android.os.storage.StorageManager
 import android.webkit.MimeTypeMap
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
@@ -20,7 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -33,7 +33,9 @@ import com.perpetux.explorator.nucleo.Richiesta
 import com.perpetux.explorator.nucleo.Voce
 import com.perpetux.explorator.nucleo.riprova
 import com.perpetux.explorator.nucleo.senzaAnnidati
-import com.perpetux.explorator.ui.Icone
+import com.perpetux.explorator.nucleo.traScelti
+import com.perpetux.explorator.salva.SalvaActivity
+import com.perpetux.explorator.salva.leggiLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -48,11 +50,6 @@ import java.text.Normalizer
 enum class Ordine { NOME, DATA, DIMENSIONE, TIPO }
 enum class Tema { SISTEMA, CHIARO, SCURO }
 enum class Sezione { ASPETTO, CARTELLE, PANNELLI, TRASFERIMENTI, CESTINO, INFORMAZIONI }
-
-data class Luogo(
-    val percorso: String, val nome: String, val icona: ImageVector,
-    val totale: Long = 0, val libero: Long = 0, val volume: Boolean = false, val preferito: Boolean = false,
-)
 
 /** Messaggio in basso; con [azione] ha un tasto. */
 class Avviso(val testo: String, val azione: Int? = null, val fai: () -> Unit = {})
@@ -155,6 +152,9 @@ class Modello(app: Application) : AndroidViewModel(app) {
         get() = bersagli.values.filter { it.first.contains(dito) }
             .minByOrNull { it.first.width * it.first.height }?.second
 
+    private val smetti = osservaVolumi(app) { viewModelScope.launch { aggiornaLuoghi(); aggiorna() } }
+    override fun onCleared() = smetti()
+
     init {
         viewModelScope.launch {
             coda.finiti.collect { f ->
@@ -164,7 +164,8 @@ class Modello(app: Application) : AndroidViewModel(app) {
                     messaggi.tryEmit(Avviso(plurale(R.plurals.nel_cestino, buttati.size), R.string.annulla_azione) { ripristina(buttati) })
                 }
                 val r = f.richiesta
-                if ((r.azione == Azione.COPIA || r.azione == Azione.SPOSTA) && !f.annullata && f.esito.errori.isEmpty() && r.conflitto != Conflitto.SALTA) {
+                // Di ciò che arriva da altre app dice già la notifica.
+                if (r.origine === FonteLocale && (r.azione == Azione.COPIA || r.azione == Azione.SPOSTA) && !f.annullata && f.esito.errori.isEmpty() && r.conflitto != Conflitto.SALTA) {
                     val quanti = plurale(if (r.azione == Azione.COPIA) R.plurals.copiati else R.plurals.spostati, senzaAnnidati(r.percorsi).size)
                     val visibile = pannelli[attivo].cartella == r.cartella
                     val dove = luoghi.firstOrNull { it.percorso == r.cartella }?.nome ?: File(r.cartella).name
@@ -192,7 +193,23 @@ class Modello(app: Application) : AndroidViewModel(app) {
                 if (riapri) for (p in pannelli) pref.getString("cartella${p.numero}", null)
                     ?.takeIf { File(it).isDirectory }?.let { vai(p, it) }
             } else aggiorna()
+            apriRichiesta()
         }
+    }
+
+    /** Cartella chiesta da una notifica: si apre appena le fonti sono note. */
+    private var richiesta: String? = null
+    fun mostra(cartella: String) {
+        richiesta = cartella
+        if (avviato) apriRichiesta()
+    }
+    private fun apriRichiesta() {
+        val c = richiesta ?: return
+        richiesta = null
+        if (volume(c) == null || !File(c).isDirectory) return
+        cestino = false
+        impostazioni = false
+        vai(pannelli[attivo], c)
     }
 
     /** Le notifiche si chiedono una volta sola. */
@@ -203,7 +220,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun aggiornaLuoghi() {
-        luoghi = withContext(Dispatchers.IO) { cercaLuoghi() }
+        luoghi = withContext(Dispatchers.IO) { cercaLuoghi(getApplication(), preferiti) }
         cestinati = withContext(Dispatchers.IO) { Cestino.elenca() }
     }
 
@@ -214,38 +231,12 @@ class Modello(app: Application) : AndroidViewModel(app) {
         if (vecchi.isNotEmpty()) eliminaPerSempre(vecchi)
     }
 
-    private fun cercaLuoghi(): List<Luogo> {
-        val app = getApplication<App>()
-        val interna = Environment.getExternalStorageDirectory()
-        fun volume(f: File, nome: String, i: ImageVector) = Luogo(f.path, nome, i, f.totalSpace, f.usableSpace, true)
-        val r = mutableListOf(volume(interna, testo(R.string.telefono), Icone.tel))
-        val sm = app.getSystemService(StorageManager::class.java)
-        for (d in app.getExternalFilesDirs(null).filterNotNull()) {
-            val radice = File(d.path.substringBefore("/Android/data/"))
-            if (radice == interna || r.any { it.percorso == radice.path }) continue
-            r += volume(radice, sm.getStorageVolume(radice)?.getDescription(app) ?: radice.name, Icone.sd)
-        }
-        Cestino.radici = r.map { it.percorso }
-        fun cartella(tipo: String, nome: Int, i: ImageVector) {
-            val f = Environment.getExternalStoragePublicDirectory(tipo)
-            if (f.isDirectory) r += Luogo(f.path, testo(nome), i)
-        }
-        cartella(Environment.DIRECTORY_DCIM, R.string.foto, Icone.img)
-        cartella(Environment.DIRECTORY_DOWNLOADS, R.string.download, Icone.scarica)
-        cartella(Environment.DIRECTORY_DOCUMENTS, R.string.documenti, Icone.doc)
-        for (p in preferiti) if (r.none { it.percorso == p } && File(p).isDirectory) r += Luogo(p, File(p).name, Icone.stella, preferito = true)
-        return r
-    }
-
-    /** Volume che contiene [percorso]. */
-    fun volume(percorso: String) = luoghi.filter { it.volume && (percorso + "/").startsWith(it.percorso + "/") }
-        .maxByOrNull { it.percorso.length }
+    fun volume(percorso: String) = luoghi.volume(percorso)
 
     /** Fonte da cui si è arrivati a [cartella]: la più vicina, preferiti compresi. */
     fun fonte(cartella: String) = luoghi.filter { (cartella + "/").startsWith(it.percorso + "/") }.maxByOrNull { it.percorso.length }
 
-    /** Percorso come lo legge una persona: il volume per nome. */
-    fun leggibile(percorso: String) = volume(percorso)?.let { it.nome + percorso.removePrefix(it.percorso) } ?: percorso
+    fun leggibile(percorso: String) = luoghi.leggibile(percorso)
 
     /** Cartelle da attraversare per arrivare a [cartella], dalla radice del volume. */
     fun antenati(cartella: String): List<String> {
@@ -416,6 +407,9 @@ class Modello(app: Application) : AndroidViewModel(app) {
         p.selezione = if (v.percorso in p.selezione) p.selezione - v.percorso else p.selezione + v.percorso
     }
 
+    /** Aggiunge ciò che sta tra la prima e l'ultima voce scelta. */
+    fun intervallo(p: Pannello) { p.selezione = traScelti(p.voci.map { it.percorso }, p.selezione) }
+
     fun apriCestino() { cestino = true; viewModelScope.launch { aggiornaLuoghi() } }
     fun chiudiCestino() { cestino = false }
 
@@ -582,6 +576,10 @@ class Modello(app: Application) : AndroidViewModel(app) {
 
     fun apri(c: Context, v: Voce) {
         try {
+            if (v.estensione == "url" && v.dimensione in 1..8192) leggiLink(File(v.percorso).readText())?.let {
+                c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it)))
+                return
+            }
             c.startActivity(
                 Intent(Intent.ACTION_VIEW).setDataAndType(uri(v.percorso), mime(v.nome))
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION),
@@ -602,7 +600,8 @@ class Modello(app: Application) : AndroidViewModel(app) {
             i.type = tipi.singleOrNull() ?: tipi.map { it.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" } ?: "*/*"
             i.clipData = ClipData.newRawUri(null, u[0]).apply { u.drop(1).forEach { addItem(ClipData.Item(it)) } }
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            c.startActivity(Intent.createChooser(i, null))
+            // Salvare in Explorator un file che è già in Explorator non serve.
+            c.startActivity(Intent.createChooser(i, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(c, SalvaActivity::class.java))))
         } catch (_: Exception) {
             avvisa(testo(R.string.errore))
         }

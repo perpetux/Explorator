@@ -116,6 +116,15 @@
     <string name="apri">Apri</string>
     <string name="elimina_sempre">Elimina per sempre</string>
     <string name="nome_non_ammesso">Nome non ammesso da questa memoria</string>
+    <string name="salva_in">Salva in</string>
+    <string name="salva_in_app">Salva in Explorator</string>
+    <string name="salva">Salva</string>
+    <string name="altra_cartella">Altra cartella</string>
+    <string name="nota">Nota</string>
+    <string name="salvato_in">Salvato in %1$s</string>
+    <string name="salvataggio_interrotto">Salvataggio interrotto</string>
+    <string name="niente_da_salvare">Niente da salvare</string>
+    <string name="intervallo">Seleziona intervallo</string>
     <plurals name="copiati">
         <item quantity="one">%d elemento copiato</item>
         <item quantity="many">%d elementi copiati</item>
