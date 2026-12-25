@@ -109,6 +109,19 @@ foto('01-fonti-chiaro')
 tocca('Downloads')
 tocca('prova')
 tocca('partenza')
+# Raro: Android concede l'accesso ma mostra solo le cartelle. Si segnala, si guarda se passa da solo o riavviando l'app.
+for prova in ('rientrando nella cartella', 'riavviando', None):
+    time.sleep(2)
+    if any('uno.txt' in (x, d) for x, d, _ in nodi()):
+        break
+    foto('00-senza-file')
+    print('AVVISO file non visibili,', sh(f'appops get {PKG} MANAGE_EXTERNAL_STORAGE'), '- riprovo', prova, flush=True)
+    if prova == 'riavviando':
+        sh(f'am force-stop {PKG}; am start -n {PKG}/.MainActivity')
+        trova('uno.txt')
+    elif prova:
+        tocca('Back')
+        tocca('partenza')
 lungo('uno.txt')
 foto('02-selezione')
 tocca('Copy')
