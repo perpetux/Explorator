@@ -6,21 +6,20 @@ import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -58,7 +57,6 @@ import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import coil.request.videoFrameOption
 import coil.request.videoFramePercent
-import com.perpetux.explorator.Luogo
 import com.perpetux.explorator.Modello
 import com.perpetux.explorator.Pannello
 import com.perpetux.explorator.R
@@ -93,7 +91,7 @@ private fun pdf(v: Voce) = !v.cartella && v.estensione == "pdf"
 
 
 @Composable
-fun VistaPannello(m: Modello, p: Pannello, due: Boolean, fondo: Dp, mod: Modifier) {
+fun VistaPannello(m: Modello, p: Pannello, due: Boolean, affiancati: Boolean, fondo: Dp, mod: Modifier) {
     val c = LocalColori.current
     val attivo = m.attivo == p.numero
     val cartella = p.cartella
@@ -112,7 +110,7 @@ fun VistaPannello(m: Modello, p: Pannello, due: Boolean, fondo: Dp, mod: Modifie
     ) {
         val vivo = !due || attivo
         if (cartella == null) Fonti(m, p, vivo, fondo) else {
-            Testata(m, p, cartella, vivo)
+            Testata(m, p, cartella, vivo, affiancati)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val vuoto = when {
                     p.carica -> null
@@ -359,7 +357,7 @@ fun Anteprima(v: Voce, mod: Modifier) {
 }
 
 @Composable
-private fun Testata(m: Modello, p: Pannello, cartella: String, vivo: Boolean) = BoxWithConstraints {
+private fun Testata(m: Modello, p: Pannello, cartella: String, vivo: Boolean, affiancati: Boolean) = BoxWithConstraints {
     val stretta = maxWidth < 300.dp
     val c = LocalColori.current
     val cerca = p.cerca
@@ -385,6 +383,7 @@ private fun Testata(m: Modello, p: Pannello, cartella: String, vivo: Boolean) = 
         val scelta = p.selezione.isNotEmpty()
         if (scelta) Tasto(Icone.chiudi, stringResource(R.string.chiudi)) { p.selezione = emptySet() }
         else Tasto(Icone.ind, stringResource(R.string.indietro)) { m.su(p) }
+        if (affiancati && !scelta) TastoFonte(m, p, cartella)
         var percorso by remember { mutableStateOf(false) }
         Column(
             Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
@@ -444,43 +443,9 @@ private fun Percorso(m: Modello, p: Pannello, cartella: String, aperto: Boolean,
 @Composable
 private fun Fonti(m: Modello, p: Pannello, vivo: Boolean, fondo: Dp) {
     val c = LocalColori.current
-    val contesto = LocalContext.current
-    var preferito by remember { mutableStateOf<Luogo?>(null) }
-    preferito?.let { FoglioPreferito(m, it) { preferito = null } }
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 18.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.sorgenti), Modifier.weight(1f), color = if (vivo) c.testo else c.secondario, fontFamily = Titoli, fontWeight = FontWeight(680), fontSize = 25.sp)
         Tasto(Icone.imp, stringResource(R.string.impostazioni)) { m.apriImpostazioni() }
     }
-    LazyColumn(contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = fondo), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        items(m.luoghi, key = { it.percorso }) { l ->
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(c.superficie)
-                    .combinedClickable(onLongClick = if (l.preferito) ({ preferito = l }) else null) { m.vai(p, l.percorso) }.padding(16.dp),
-                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
-            ) {
-                Icon(l.icona, null, Modifier.size(26.dp), tint = c.segno)
-                Column(Modifier.weight(1f)) {
-                    Text(l.nome, color = c.testo, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    if (l.volume && l.totale > 0) {
-                        val usato = l.totale - l.libero
-                        Text(
-                            stringResource(R.string.spazio, Formatter.formatShortFileSize(contesto, usato), Formatter.formatShortFileSize(contesto, l.totale)),
-                            color = c.secondario, fontSize = 13.sp,
-                        )
-                        Progresso(usato.toFloat() / l.totale, Modifier.padding(top = 9.dp))
-                    }
-                }
-            }
-        }
-        item("cestino") {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(c.superficie).clickable { m.apriCestino() }.padding(16.dp),
-                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
-            ) {
-                Icon(Icone.cest, null, Modifier.size(26.dp), tint = c.segno)
-                Text(stringResource(R.string.cestino), Modifier.weight(1f), color = c.testo, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                if (m.cestinati.isNotEmpty()) Text("${m.cestinati.size}", color = c.secondario, fontSize = 15.sp)
-            }
-        }
-    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = fondo)) { ElencoFonti(m, p) }
 }

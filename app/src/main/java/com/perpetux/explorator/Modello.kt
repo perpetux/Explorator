@@ -131,6 +131,8 @@ class Modello(app: Application) : AndroidViewModel(app) {
         private set
     var preferiti by mutableStateOf(pref.getString("preferiti", null)?.split('\n').orEmpty())
         private set
+    /** Pannello a cui si sta scegliendo la fonte. */
+    var scegliFonte by mutableStateOf<Pannello?>(null)
     var impostazioni by mutableStateOf(false)
         private set
     /** Sezione aperta delle impostazioni; nulla vuol dire l'elenco delle sezioni. */
@@ -217,6 +219,9 @@ class Modello(app: Application) : AndroidViewModel(app) {
     fun volume(percorso: String) = luoghi.filter { it.volume && (percorso + "/").startsWith(it.percorso + "/") }
         .maxByOrNull { it.percorso.length }
 
+    /** Fonte da cui si è arrivati a [cartella]: la più vicina, preferiti compresi. */
+    fun fonte(cartella: String) = luoghi.filter { (cartella + "/").startsWith(it.percorso + "/") }.maxByOrNull { it.percorso.length }
+
     /** Percorso come lo legge una persona: il volume per nome. */
     fun leggibile(percorso: String) = volume(percorso)?.let { it.nome + percorso.removePrefix(it.percorso) } ?: percorso
 
@@ -250,6 +255,12 @@ class Modello(app: Application) : AndroidViewModel(app) {
     }
 
     private fun codice(o: Ordine, inverso: Boolean) = o.ordinal * 2 + if (inverso) 1 else 0
+
+    fun scambia() {
+        val (a, b) = pannelli.map { it.cartella }
+        vai(pannelli[0], b)
+        vai(pannelli[1], a)
+    }
 
     fun aggiorna() { for (p in pannelli) leggi(p) }
 

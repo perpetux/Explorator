@@ -110,6 +110,9 @@
     <string name="aggiornata">Aggiornata</string>
     <string name="senza_rete">Non raggiungibile</string>
     <string name="installa">Installa aggiornamento</string>
+    <string name="cambia_fonte">Cambia fonte</string>
+    <string name="preferiti">Preferiti</string>
+    <string name="scambia">Scambia pannelli</string>
     <plurals name="elementi">
         <item quantity="one">%d elemento</item>
         <item quantity="many">%d elementi</item>

@@ -14,11 +14,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -126,14 +123,14 @@ fun Schermata(m: Modello, chiediNotifiche: () -> Unit) = CompositionLocalProvide
         val fondo = with(LocalDensity.current) { coperto.toDp() } + 8.dp
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
             if (affiancati) Row(Modifier.fillMaxSize()) {
-                VistaPannello(m, m.pannelli[0], due, fondo, Modifier.weight(m.divisione).then(alto))
+                VistaPannello(m, m.pannelli[0], due, affiancati, fondo, Modifier.weight(m.divisione).then(alto))
                 BarraCentrale(m) { m.divisione = (m.divisione + it / larghezza).coerceIn(.25f, .75f) }
-                VistaPannello(m, m.pannelli[1], due, fondo, Modifier.weight(1 - m.divisione).then(alto))
+                VistaPannello(m, m.pannelli[1], due, affiancati, fondo, Modifier.weight(1 - m.divisione).then(alto))
             } else if (due) Column(Modifier.fillMaxSize().then(alto)) {
-                VistaPannello(m, m.pannelli[0], due, 8.dp, Modifier.weight(m.divisioneV))
+                VistaPannello(m, m.pannelli[0], due, affiancati, 8.dp, Modifier.weight(m.divisioneV))
                 Divisorio(m) { m.divisioneV = (m.divisioneV + it / altezza).coerceIn(.25f, .7f) }
-                VistaPannello(m, m.pannelli[1], due, fondo, Modifier.weight(1 - m.divisioneV))
-            } else VistaPannello(m, m.pannelli[m.attivo], due, fondo, alto)
+                VistaPannello(m, m.pannelli[1], due, affiancati, fondo, Modifier.weight(1 - m.divisioneV))
+            } else VistaPannello(m, m.pannelli[m.attivo], due, affiancati, fondo, alto)
 
             Column(
                 Modifier.align(Alignment.BottomCenter).onSizeChanged { coperto = it.height }
@@ -142,10 +139,10 @@ fun Schermata(m: Modello, chiediNotifiche: () -> Unit) = CompositionLocalProvide
                 if (!m.cestino && !m.impostazioni) SnackbarHost(avvisi)
                 if (lavori.isNotEmpty()) Trasferimento(m, lavori.size)
                 val p = m.pannelli[m.attivo]
-                when {
-                    p.selezione.isNotEmpty() -> BarraAzioni(m, p, due)
-                    m.appunti != null -> BarraIncolla(m, p)
-                    !affiancati -> BarraFonti(m)
+                if (p.selezione.isNotEmpty() && m.trascinamento == null) BarraAzioni(m, p, due) else {
+                    // Con qualcosa da incollare si deve poter ancora cambiare pannello e fonte.
+                    if (m.appunti != null) BarraIncolla(m, p)
+                    if (!affiancati) BarraPannelli(m)
                 }
             }
         }
@@ -161,6 +158,7 @@ fun Schermata(m: Modello, chiediNotifiche: () -> Unit) = CompositionLocalProvide
         // Sopra il cestino e le impostazioni gli avvisi si vedono comunque.
         if (m.cestino || m.impostazioni) SnackbarHost(avvisi, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
     }
+    FoglioFonti(m)
     Dialoghi(m)
 }
 
@@ -183,40 +181,22 @@ private fun Fantasma(m: Modello) {
     }
 }
 
-@Composable
-private fun IconeFonti(m: Modello) {
-    val c = LocalColori.current
-    val p = m.pannelli[m.attivo]
-    val qui = p.cartella?.let { x ->
-        m.luoghi.filter { (x + "/").startsWith(it.percorso + "/") }.maxByOrNull { it.percorso.length }
-    }
-    for (l in m.luoghi) {
-        val sopra = m.trascinamento != null && m.bersaglio == l.percorso
-        Box(
-            Modifier.destinazione(m, "fonte" to l.percorso, l.percorso).size(48.dp).clip(RoundedCornerShape(13.dp))
-                .background(if (l == qui) c.accento else c.barra)
-                .border(if (sopra) 3.dp else 0.dp, if (sopra) c.segno else c.barra.copy(alpha = 0f), RoundedCornerShape(13.dp))
-                .clickable(role = Role.Button) { m.vai(p, l.percorso) }.semantics { contentDescription = l.nome },
-            Alignment.Center,
-        ) {
-            // I preferiti si distinguono dalle iniziali: con la stessa icona sarebbero tutti uguali.
-            if (l.preferito) Text(
-                l.nome.trimStart('.').take(2).replaceFirstChar { it.uppercase() }, color = if (l == qui) c.suAccento else c.testo,
-                fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-            ) else Icon(l.icona, null, Modifier.size(22.dp), tint = if (l == qui) c.suAccento else c.testo)
-        }
-    }
-}
-
+/** Divisorio dei pannelli affiancati: si trascina per ridimensionarli, si tocca per scambiarli. */
 @Composable
 private fun BarraCentrale(m: Modello, sposta: (Float) -> Unit) {
     val c = LocalColori.current
-    Column(
-        Modifier.width(60.dp).fillMaxHeight().background(c.barra).statusBarsPadding()
-            .draggable(rememberDraggableState(sposta), Orientation.Horizontal, onDragStopped = { m.salvaDivisione() })
-            .verticalScroll(rememberScrollState()),
-        Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
-    ) { IconeFonti(m) }
+    val nome = stringResource(R.string.scambia)
+    Box(
+        Modifier.width(36.dp).fillMaxHeight().background(c.barra)
+            .draggable(rememberDraggableState(sposta), Orientation.Horizontal, onDragStopped = { m.salvaDivisione() }),
+        Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(36.dp, 56.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { m.scambia() }
+                .semantics { contentDescription = nome },
+            Alignment.Center,
+        ) { Icon(Icone.scambia, null, Modifier.size(20.dp), tint = c.testo) }
+    }
 }
 
 /** Maniglia tra i due pannelli in verticale. */
@@ -237,15 +217,6 @@ fun Barra(contenuto: @Composable RowScope.() -> Unit) {
             .shadow(8.dp, RoundedCornerShape(20.dp)).background(LocalColori.current.barra).heightIn(min = 60.dp),
         Arrangement.SpaceAround, Alignment.CenterVertically, contenuto,
     )
-}
-
-@Composable
-private fun BarraFonti(m: Modello) = Barra {
-    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp), Arrangement.spacedBy(10.dp)) {
-        IconeFonti(m)
-    }
-    Tasto(Icone.due, stringResource(R.string.due_pannelli)) { m.cambiaDue() }
-    Spacer(Modifier.width(8.dp))
 }
 
 @Composable
