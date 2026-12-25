@@ -8,14 +8,31 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.DirectoryNotEmptyException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /** File del telefono, della scheda SD e delle chiavette USB, con percorsi assoluti. */
 object FonteLocale : Fonte {
     const val PARZIALE = ".explorator-parziale"
+    private const val INIZIO = ".copia"
+
+    /** Cartella privata dove si annota ogni copia aperta, per togliere i resti se l'app viene chiusa a metà. */
+    @Volatile var registro: File? = null
+
+    private fun parziale(f: File) = f.name.startsWith(INIZIO) && f.name.endsWith(PARZIALE)
+
+    /** Copie rimaste aperte: da leggere all'avvio, prima che ne partano di nuove. */
+    fun interrotte(): List<File> = registro?.listFiles().orEmpty().toList()
+
+    /** Se il volume non c'è, l'annotazione resta per la volta dopo. */
+    fun pulisci(annotazioni: List<File>) {
+        for (n in annotazioni) runCatching {
+            val f = File(n.readText())
+            if (!parziale(f) || f.parentFile?.isDirectory == true && (f.delete() || !f.exists())) n.delete()
+        }
+    }
 
     // Un collegamento simbolico non è una cartella: eliminarlo non deve toccare ciò a cui punta.
     private fun File.aVoce(): Voce {
@@ -29,13 +46,16 @@ object FonteLocale : Fonte {
 
     override fun voce(percorso: String): Voce? = File(percorso).takeIf { it.exists() }?.aVoce()
 
+    override fun stesso(a: String, b: String) = a == b || stesso(File(a), File(b))
+
     override fun figlio(cartella: String, nome: String): String = File(cartella, nome).path
 
     override fun leggi(percorso: String): InputStream = File(percorso).inputStream()
 
     override fun scrivi(cartella: String, nome: String, sostituisci: Boolean): Scrittura {
         val arrivo = File(cartella, nome)
-        val parziale = File.createTempFile(".copia", PARZIALE, File(cartella))
+        val parziale = File.createTempFile(INIZIO, PARZIALE, File(cartella))
+        val nota = registro?.let { r -> File(r, parziale.name).also { n -> runCatching { r.mkdirs(); n.writeText(parziale.path) } } }
         val uscita = FileOutputStream(parziale)
         return object : Scrittura {
             override val flusso = uscita
@@ -44,14 +64,17 @@ object FonteLocale : Fonte {
                 uscita.fd.sync()
                 uscita.close()
                 if (data > 0) parziale.setLastModified(data)
-                if (sostituisci) Files.move(parziale.toPath(), arrivo.toPath(), REPLACE_EXISTING)
+                // Atomico: finché il nuovo non è al suo posto, il vecchio resta.
+                if (sostituisci) Files.move(parziale.toPath(), arrivo.toPath(), ATOMIC_MOVE)
                 else Files.move(parziale.toPath(), arrivo.toPath())
+                nota?.delete()
                 return arrivo.path
             }
 
             override fun annulla() {
                 runCatching { uscita.close() }
                 parziale.delete()
+                nota?.delete()
             }
         }
     }
@@ -76,7 +99,18 @@ object FonteLocale : Fonte {
 
     private fun stesso(a: File, b: File) = runCatching { Files.isSameFile(a.toPath(), b.toPath()) }.getOrDefault(false)
 
-    override fun elimina(percorso: String) = Files.delete(File(percorso).toPath())
+    override fun elimina(percorso: String) {
+        val f = File(percorso)
+        try {
+            Files.delete(f.toPath())
+        } catch (e: DirectoryNotEmptyException) {
+            // Resti di copie interrotte: non si vedono negli elenchi, quindi si tolgono qui.
+            val resti = f.listFiles().orEmpty()
+            if (resti.isEmpty() || !resti.all { it.isFile && parziale(it) }) throw e
+            resti.forEach { it.delete() }
+            Files.delete(f.toPath())
+        }
+    }
 
     override fun spostaDiretto(percorso: String, cartella: String, nome: String): Boolean {
         val arrivo = File(cartella, nome)

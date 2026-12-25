@@ -4,6 +4,9 @@ import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.VideoFrameDecoder
+import com.perpetux.explorator.locale.FonteLocale
+import java.io.File
+import kotlin.concurrent.thread
 
 class App : Application(), ImageLoaderFactory {
     lateinit var coda: Coda
@@ -11,6 +14,9 @@ class App : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        FonteLocale.registro = File(filesDir, "copie")
+        val interrotte = FonteLocale.interrotte()
+        if (interrotte.isNotEmpty()) thread { FonteLocale.pulisci(interrotte) }
         coda = Coda(this)
     }
 

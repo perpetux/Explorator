@@ -65,6 +65,8 @@ class Coda(private val contesto: Context) {
         val l = lavori.value.firstOrNull()
         if (l == null) {
             inCorso = null
+            // Una pausa toccata alla fine di un lavoro non deve fermare il prossimo.
+            pausa.value = false
             return
         }
         // ATOMIC: anche se annullato prima di partire, il blocco finally viene eseguito.

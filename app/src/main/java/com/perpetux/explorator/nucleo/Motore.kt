@@ -66,6 +66,8 @@ class Motore(
     private val errori = mutableListOf<Errore>()
     private val toccati = mutableListOf<String>()
     private val cestinati = mutableListOf<String>()
+    /** Ciò che questa richiesta ha già portato a destinazione, o che era lì ed è tra le voci scelte: non va mai sostituito. */
+    private val arrivati = HashSet<String>()
     private var a = Avanzamento()
     private var serve = 0L
     private var picco = 0L
@@ -85,8 +87,9 @@ class Motore(
             avanza(a)
             return finora
         }
+        for (v in radici) if (giaLi(v)) arrivati += chiave(v.percorso)
         val daCopiare = radici.filter { v -> !(r.azione == Azione.SPOSTA && (giaLi(v) || diretto(v))) }
-        for (v in daCopiare) misura(v, r.cartella)
+        for (v in daCopiare) misura(v, r.cartella, inRadice = true)
         val libero = r.arrivo.spazio(r.cartella)
         if (libero != null && serve + picco > libero) {
             return finora.copy(errori = errori + daCopiare.map { Errore(it.percorso, Motivo.SPAZIO, r.cartella) }, mancano = serve + picco - libero)
@@ -98,10 +101,20 @@ class Motore(
 
     private val stessaFonte get() = r.origine === r.arrivo
 
-    private fun giaLi(v: Voce) = stessaFonte && r.arrivo.figlio(r.cartella, v.nome) == v.percorso
+    private fun stesso(a: String, b: String) = stessaFonte && r.arrivo.stesso(a, b)
+
+    private fun giaLi(v: Voce) = stesso(r.arrivo.figlio(r.cartella, v.nome), v.percorso)
+
+    // Senza distinguere le maiuscole: nel dubbio si tengono entrambi i file.
+    private fun chiave(percorso: String) = percorso.lowercase()
+
+    /** Vero se [percorso], o una cartella che lo contiene, è arrivato con questa richiesta. */
+    private fun giaArrivato(percorso: String) = risali(chiave(percorso)).any { it in arrivati }
+
+    private fun risali(percorso: String) = generateSequence(percorso) { p -> p.substringBeforeLast('/', "").ifEmpty { null } }
 
     private fun dentroSeStessa(v: Voce) =
-        stessaFonte && v.cartella && (r.cartella + "/").startsWith(v.percorso.trimEnd('/') + "/")
+        stessaFonte && v.cartella && risali(r.cartella).any { stesso(it, v.percorso) }
 
     private fun diretto(v: Voce): Boolean {
         if (!stessaFonte || dentroSeStessa(v)) return false
@@ -109,11 +122,12 @@ class Motore(
         if (r.arrivo.voce(c) != null || !r.origine.spostaDiretto(v.percorso, r.cartella, v.nome)) return false
         toccati += v.percorso
         toccati += c
+        arrivati += chiave(c)
         return true
     }
 
     /** [cartella] è dove arriverà [v], nulla se non esiste ancora e quindi non può contenere doppioni. */
-    private suspend fun misura(v: Voce, cartella: String?) {
+    private suspend fun misura(v: Voce, cartella: String?, inRadice: Boolean = false) {
         respiro()
         val esistente = cartella?.let { r.arrivo.voce(r.arrivo.figlio(it, v.nome)) }
         if (!v.cartella) {
@@ -125,7 +139,7 @@ class Motore(
                 else -> Unit
             }
             a = a.copy(totale = a.totale + maxOf(0, v.dimensione), fileTotali = a.fileTotali + 1)
-        } else if (!dentroSeStessa(v)) {
+        } else if (!inRadice || !dentroSeStessa(v)) {
             // Un errore qui si ripresenta, e si segnala, durante la copia.
             val figli = try { r.origine.elenca(v.percorso) } catch (_: IOException) { emptyList() }
             for (f in figli) misura(f, esistente?.takeIf { it.cartella }?.percorso)
@@ -143,7 +157,7 @@ class Motore(
             }
             val bersaglio = r.arrivo.figlio(cartella, v.nome)
             val esistente = r.arrivo.voce(bersaglio)
-            val seStesso = stessaFonte && bersaglio == v.percorso
+            val seStesso = esistente != null && stesso(bersaglio, v.percorso)
             if (v.cartella) {
                 val dentro = when {
                     esistente == null -> r.arrivo.creaCartella(cartella, v.nome)
@@ -158,15 +172,18 @@ class Motore(
             var nome = v.nome
             var sostituisci = false
             if (esistente != null) when {
-                seStesso || esistente.cartella || r.conflitto == Conflitto.TIENI_ENTRAMBI -> nome = libero(cartella, v)
+                seStesso || esistente.cartella || r.conflitto == Conflitto.TIENI_ENTRAMBI ||
+                    r.conflitto == Conflitto.SOSTITUISCI && giaArrivato(bersaglio) -> nome = libero(cartella, v)
                 r.conflitto == Conflitto.SALTA -> {
                     a = a.copy(fatti = a.fatti + maxOf(0, v.dimensione), file = a.file + 1)
                     return false
                 }
                 else -> sostituisci = true
             }
-            copiaFile(v, cartella, nome, sostituisci)
+            val prima = if (r.azione == Azione.SPOSTA) r.origine.voce(v.percorso) else null
+            val (arrivato, byte) = copiaFile(v, cartella, nome, sostituisci)
             if (r.azione == Azione.SPOSTA) {
+                if (!eliminabile(v, prima, arrivato, byte)) throw IOException(v.percorso)
                 r.origine.elimina(v.percorso)
                 toccati += v.percorso
             }
@@ -178,7 +195,15 @@ class Motore(
         }
     }
 
-    private suspend fun copiaFile(v: Voce, cartella: String, nome: String, sostituisci: Boolean) {
+    /** L'originale si elimina solo se non è cambiato mentre lo si copiava e la copia è un altro file, intero. */
+    private fun eliminabile(v: Voce, prima: Voce?, arrivato: String, byte: Long): Boolean {
+        val ora = r.origine.voce(v.percorso) ?: return false
+        return prima != null && ora.dimensione == byte && ora.data == prima.data &&
+            r.arrivo.voce(arrivato)?.dimensione == byte && !stesso(arrivato, v.percorso)
+    }
+
+    /** Restituisce il percorso d'arrivo e i byte scritti. */
+    private suspend fun copiaFile(v: Voce, cartella: String, nome: String, sostituisci: Boolean): Pair<String, Long> {
         val partenza = a.fatti
         val s = r.arrivo.scrivi(cartella, nome, sostituisci)
         var confermato = false
@@ -198,8 +223,11 @@ class Motore(
             }
             val ora = r.origine.voce(v.percorso)?.dimensione ?: -1
             if (ora >= 0 && ora != letti) throw IOException(v.percorso)
-            toccati += s.conferma(v.data)
+            val arrivato = s.conferma(v.data)
             confermato = true
+            toccati += arrivato
+            arrivati += chiave(arrivato)
+            return arrivato to letti
         } finally {
             if (!confermato) {
                 s.annulla()

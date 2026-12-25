@@ -28,6 +28,8 @@ interface Scrittura {
 interface Fonte {
     fun elenca(cartella: String): List<Voce>
     fun voce(percorso: String): Voce?
+    /** Vero se i due percorsi portano allo stesso file, anche se scritti in modo diverso ("foto" e "Foto"). */
+    fun stesso(a: String, b: String): Boolean = a == b
     fun figlio(cartella: String, nome: String): String
     fun leggi(percorso: String): InputStream
     fun scrivi(cartella: String, nome: String, sostituisci: Boolean): Scrittura
