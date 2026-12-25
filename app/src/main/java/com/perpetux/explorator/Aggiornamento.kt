@@ -3,6 +3,7 @@ package com.perpetux.explorator
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -58,6 +59,12 @@ object Aggiornamento {
             }
         }
         if (fatti != n.dimensione) throw IOException()
+        // Solo Explorator, e proprio quella build: con lo stesso pacchetto Android controlla poi la firma.
+        val i = c.packageManager.getPackageArchiveInfo(f.path, 0)
+        if (i?.packageName != c.packageName || PackageInfoCompat.getLongVersionCode(i) != n.build.toLong()) {
+            f.delete()
+            throw IOException()
+        }
         f
     }
 

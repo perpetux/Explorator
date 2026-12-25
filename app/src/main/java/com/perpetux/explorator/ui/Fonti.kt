@@ -137,9 +137,10 @@ private fun Linguetta(m: Modello, p: Pannello, mod: Modifier) {
     val cambia = stringResource(R.string.cambia_fonte)
     val forma = RoundedCornerShape(14.dp)
     Row(
-        mod.destinazione(m, "linguetta${p.numero}", cartella).height(50.dp).clip(forma).background(if (aperta) c.accento else c.barra)
+        mod.destinazione(m, "linguetta${p.numero}", cartella).heightIn(min = 50.dp).clip(forma).background(if (aperta) c.accento else c.barra)
             .border(3.dp, if (sopra) c.segno else c.barra.copy(alpha = 0f), forma)
-            .selectable(aperta, role = Role.Tab) { if (!aperta) m.attivo = p.numero else if (cartella != null) m.scegliFonte = p }
+            // Non Role.Tab: a una scheda già scelta il lettore di schermo toglie il tocco, che qui cambia la fonte.
+            .selectable(aperta, role = Role.Button) { if (!aperta) m.attivo = p.numero else if (cartella != null) m.scegliFonte = p }
             .padding(start = 11.dp, end = 7.dp),
         Arrangement.spacedBy(9.dp), Alignment.CenterVertically,
     ) {

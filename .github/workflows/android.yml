@@ -1,10 +1,11 @@
 name: Android
 
 # A ogni push su main: test, APK e prova su emulatore. L'APK va nella pre-release "ultima".
+# Un ramo prova/... esegue le stesse prove senza pubblicare.
 # Firma: segreti ANDROID_KEYSTORE_B64 e ANDROID_KEYSTORE_PASSWORD; senza, chiave di prova usa e getta.
 on:
   push:
-    branches: [main]
+    branches: [main, 'prova/**']
     paths-ignore: ['*.md']
   workflow_dispatch: {}
 
@@ -71,6 +72,7 @@ jobs:
         with: { name: schermate, path: schermate, retention-days: 3, if-no-files-found: ignore }
 
       - name: Ultima build
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

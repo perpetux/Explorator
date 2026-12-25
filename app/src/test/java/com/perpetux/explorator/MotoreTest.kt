@@ -46,7 +46,7 @@ class MotoreTest {
         val f = da.file("d.tar.gz", "nuovo"); a.file("d.tar.gz", "vecchio")
         fai(Azione.COPIA, f)
         assertEquals("vecchio", File(a, "d.tar.gz").readText())
-        assertEquals("nuovo", File(a, "d.tar (1).gz").readText())
+        assertEquals("nuovo", File(a, "d (1).tar.gz").readText())
     }
 
     @Test fun sostituisce() = runTest {

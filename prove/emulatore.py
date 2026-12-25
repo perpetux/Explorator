@@ -115,6 +115,7 @@ tocca('Copy')
 tocca('Back')
 tocca('arrivo')
 tocca('Paste')
+trova('1 item copied')
 controlla('copia', f'cat {R}/arrivo/uno.txt {R}/partenza/uno.txt', 'uno\nuno')
 
 # Conflitto: tieni entrambi
@@ -333,6 +334,20 @@ foto('34-falliti')
 tocca('Close')
 controlla('spazio insufficiente', f'ls -A {R}/partenza', 'uno.txt')
 sh(f'rm {R}/arrivo/enorme.bin')
+
+# Una cartella sparita mentre era aperta: si torna a quella sopra. L'app riaperta dall'icona è sempre la stessa.
+tocca('Menu')
+tocca('New folder')
+sh('input text via')
+tocca('Create')
+tocca('via')
+trova('Empty folder')
+sh(f'input keyevent 3; rmdir {R}/partenza/via')
+time.sleep(2)
+sh(f'am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {PKG}/.MainActivity')
+trova('uno.txt')
+esiti.append(True)
+print('OK  cartella sparita')
 
 # Cestino
 for _ in range(4):

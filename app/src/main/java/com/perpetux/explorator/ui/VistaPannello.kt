@@ -140,7 +140,7 @@ private fun Voci(m: Modello, p: Pannello, cartella: String, fondo: Dp) = BoxWith
         verticalArrangement = Arrangement.spacedBy(spazio),
     ) {
         // Tra le foto della fotocamera i nomi sono solo date e numeri: lì si vedono solo le immagini.
-        val nomi = m.nomiFotocamera || !m.fotocamera(cartella) || !p.cerca.isNullOrBlank()
+        val nomi = m.nomiFotocamera || !m.fotocamera(cartella) || !p.cerca.isNullOrBlank() || !m.anteprime
         // Le cartelle vengono sempre prime; i file cominciano su una riga nuova anche se le cartelle sono dispari.
         val cartelle = p.voci.takeWhile { it.cartella }
         val file = p.voci.drop(cartelle.size)
@@ -205,7 +205,7 @@ private fun Modifier.gesti(m: Modello, p: Pannello, v: Voce): Modifier {
                     m.trascinamento = null
                     if (t == null) {
                         if (eraScelto) p.selezione -= v.percorso
-                    } else if (dove != null && dove !in t.percorsi && t.percorsi.any { File(it).parent != dove }) {
+                    } else if (dove != null && !(dove == p.cartella && m.suDiSe(p)) && dove !in t.percorsi && t.percorsi.any { File(it).parent != dove }) {
                         m.rilascia(t, dove)
                     }
                 },
@@ -246,7 +246,7 @@ private fun sotto(m: Modello, p: Pannello, v: Voce, breve: Boolean = false): Str
     if (!p.cerca.isNullOrBlank()) return File(v.percorso).parent.orEmpty().removePrefix(p.cartella.orEmpty()).ifEmpty { "/" }
     val contesto = LocalContext.current
     val data = remember(v.data) {
-        DateUtils.formatDateTime(contesto, v.data, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
+        if (v.data <= 0) "–" else DateUtils.formatDateTime(contesto, v.data, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
     }
     if (!v.cartella) return Formatter.formatShortFileSize(contesto, v.dimensione) + " · " + data
     val n by produceState(-1, v, m.nascosti) {
@@ -277,7 +277,7 @@ private fun Tessera(m: Modello, p: Pannello, v: Voce, gesti: Modifier) {
         // La forma ritaglia anche l'effetto del tocco, quindi sta prima dei gesti.
         Modifier.clip(forma).then(gesti).background(if (evidenzia(m, v)) c.accento.copy(alpha = .45f) else c.superficie)
             .border(2.dp, if (scelto) c.segno else c.superficie.copy(alpha = 0f), forma)
-            .fillMaxWidth().height(62.dp).padding(start = 12.dp, end = 10.dp),
+            .fillMaxWidth().heightIn(min = 62.dp).padding(start = 12.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
         Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
         if (scelto) Spunta() else Segno(v, 28.dp)
@@ -358,7 +358,8 @@ fun Anteprima(v: Voce, mod: Modifier) {
 
 @Composable
 private fun Testata(m: Modello, p: Pannello, cartella: String, vivo: Boolean, affiancati: Boolean) = BoxWithConstraints {
-    val stretta = maxWidth < 300.dp
+    // Affiancati, il nome della cartella deve comunque leggersi.
+    val stretta = maxWidth < if (affiancati) 390.dp else 300.dp
     val c = LocalColori.current
     val cerca = p.cerca
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 4.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {

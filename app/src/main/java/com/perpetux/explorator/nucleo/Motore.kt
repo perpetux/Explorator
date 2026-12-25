@@ -1,8 +1,10 @@
 package com.perpetux.explorator.nucleo
 
+import kotlinx.coroutines.CancellationException
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.nio.file.AccessDeniedException
+import java.nio.file.InvalidPathException
 import java.nio.file.NoSuchFileException
 
 enum class Azione { COPIA, SPOSTA, CESTINA, ELIMINA }
@@ -25,7 +27,7 @@ data class Avanzamento(
     val fileTotali: Int = 0,
 )
 
-enum class Motivo { SPARITO, SPAZIO, NEGATO, TROPPO_GRANDE, DENTRO_SE_STESSA, ALTRO }
+enum class Motivo { SPARITO, SPAZIO, NEGATO, TROPPO_GRANDE, DENTRO_SE_STESSA, NOME, ALTRO }
 
 /** [cartella] è dove il file doveva arrivare, per poter riprovare solo quello. */
 data class Errore(val percorso: String, val motivo: Motivo, val cartella: String = "")
@@ -35,16 +37,42 @@ data class Esito(
     val errori: List<Errore>, val toccati: List<String> = emptyList(), val cestinati: List<String> = emptyList(), val mancano: Long = 0,
 )
 
-fun motivo(e: IOException): Motivo {
+fun motivo(e: Exception): Motivo {
     val t = e.message.orEmpty()
     return when {
         "ENOSPC" in t || "No space left" in t -> Motivo.SPAZIO
         "EFBIG" in t || "File too large" in t -> Motivo.TROPPO_GRANDE
-        e is AccessDeniedException || "EACCES" in t || "EPERM" in t || "ermission denied" in t || "not permitted" in t -> Motivo.NEGATO
-        e is NoSuchFileException || e is FileNotFoundException -> Motivo.SPARITO
+        e is AccessDeniedException || "EACCES" in t || "EPERM" in t || "ermission denied" in t || "not permitted" in t ||
+            "EROFS" in t || "Read-only file system" in t -> Motivo.NEGATO
+        e is InvalidPathException || "ENAMETOOLONG" in t || "File name too long" in t || "EINVAL" in t || "Invalid argument" in t -> Motivo.NOME
+        e is NoSuchFileException || e is FileNotFoundException || "ENOENT" in t || "No such file" in t -> Motivo.SPARITO
         else -> Motivo.ALTRO
     }
 }
+
+private val DOPPIA = Regex("\\.tar\\.[A-Za-z0-9]{1,4}$", RegexOption.IGNORE_CASE)
+private val SEMPLICE = Regex("\\.[^. ]{1,10}$")
+
+/** Primo nome non ancora usato: "nome (1).est". Resta sotto i 255 byte ammessi, accorciando la parte prima del numero. */
+fun nomeLibero(nome: String, cartella: Boolean, usato: (String) -> Boolean): String {
+    val coda = if (cartella) "" else (DOPPIA.find(nome) ?: SEMPLICE.find(nome))?.takeIf { it.range.first > 0 }?.value.orEmpty()
+    val base = nome.removeSuffix(coda)
+    var n = 1
+    while (true) {
+        val fine = " (${n++})$coda"
+        var b = base
+        while (b.isNotEmpty() && (b + fine).toByteArray().size > 255) b = b.substring(0, b.offsetByCodePoints(b.length, -1))
+        if (!usato(b + fine)) return b + fine
+    }
+}
+
+/** Una voce dentro una cartella anch'essa scelta viene già con lei. */
+fun senzaAnnidati(percorsi: List<String>): List<String> {
+    val scelti = percorsi.toHashSet()
+    return percorsi.distinct().filter { p -> generateSequence(p.substringBeforeLast('/', "")) { it.substringBeforeLast('/', "") }.takeWhile { it.isNotEmpty() }.none { it in scelti } }
+}
+
+private fun daSegnalare(e: Exception) = if (e is CancellationException || e is InterruptedException) throw e else motivo(e)
 
 /** Richieste che rifanno solo ciò che non è riuscito. */
 fun Richiesta.riprova(errori: List<Errore>): List<Richiesta> = when (azione) {
@@ -76,7 +104,10 @@ class Motore(
     val finora: Esito get() = Esito(errori.toList(), toccati.toList(), cestinati.toList())
 
     suspend fun esegui(): Esito {
-        val radici = r.percorsi.mapNotNull { p -> r.origine.voce(p) ?: null.also { errori += Errore(p, Motivo.SPARITO, r.cartella) } }
+        val radici = senzaAnnidati(r.percorsi).mapNotNull { p ->
+            // Ciò che si voleva eliminare e non c'è più è già a posto.
+            r.origine.voce(p) ?: null.also { if (r.azione != Azione.ELIMINA) errori += Errore(p, Motivo.SPARITO, r.cartella) }
+        }
         if (r.azione == Azione.ELIMINA || r.azione == Azione.CESTINA) {
             a = a.copy(fileTotali = radici.size)
             for (v in radici) {
@@ -133,6 +164,7 @@ class Motore(
         if (!v.cartella) {
             val d = maxOf(0, v.dimensione)
             when {
+                esistente != null && r.conflitto == Conflitto.SALTA -> Unit
                 esistente == null || esistente.cartella || r.conflitto == Conflitto.TIENI_ENTRAMBI -> serve += d
                 // Il vecchio file resta finché il nuovo non è completo.
                 r.conflitto == Conflitto.SOSTITUISCI -> { serve += maxOf(0, d - esistente.dimensione); picco = maxOf(picco, minOf(d, esistente.dimensione)) }
@@ -158,6 +190,10 @@ class Motore(
             val bersaglio = r.arrivo.figlio(cartella, v.nome)
             val esistente = r.arrivo.voce(bersaglio)
             val seStesso = esistente != null && stesso(bersaglio, v.percorso)
+            if (r.conflitto == Conflitto.SALTA && esistente != null && !seStesso && !(v.cartella && esistente.cartella)) {
+                a = a.copy(fatti = a.fatti + maxOf(0, v.dimensione), file = a.file + 1)
+                return false
+            }
             if (v.cartella) {
                 val dentro = when {
                     esistente == null -> r.arrivo.creaCartella(cartella, v.nome)
@@ -174,10 +210,6 @@ class Motore(
             if (esistente != null) when {
                 seStesso || esistente.cartella || r.conflitto == Conflitto.TIENI_ENTRAMBI ||
                     r.conflitto == Conflitto.SOSTITUISCI && giaArrivato(bersaglio) -> nome = libero(cartella, v)
-                r.conflitto == Conflitto.SALTA -> {
-                    a = a.copy(fatti = a.fatti + maxOf(0, v.dimensione), file = a.file + 1)
-                    return false
-                }
                 else -> sostituisci = true
             }
             val prima = if (r.azione == Azione.SPOSTA) r.origine.voce(v.percorso) else null
@@ -189,8 +221,8 @@ class Motore(
             }
             a = a.copy(file = a.file + 1)
             return true
-        } catch (e: IOException) {
-            errori += Errore(v.percorso, motivo(e), cartella)
+        } catch (e: Exception) {
+            errori += Errore(v.percorso, daSegnalare(e), cartella)
             return false
         }
     }
@@ -236,25 +268,15 @@ class Motore(
         }
     }
 
-    private fun libero(cartella: String, v: Voce): String {
-        val punto = if (v.cartella) -1 else v.nome.lastIndexOf('.')
-        val base = if (punto > 0) v.nome.substring(0, punto) else v.nome
-        val coda = if (punto > 0) v.nome.substring(punto) else ""
-        var n = 1
-        while (true) {
-            val nome = "$base ($n)$coda"
-            if (r.arrivo.voce(r.arrivo.figlio(cartella, nome)) == null) return nome
-            n++
-        }
-    }
+    private fun libero(cartella: String, v: Voce) = nomeLibero(v.nome, v.cartella) { r.arrivo.voce(r.arrivo.figlio(cartella, it)) != null }
 
     private suspend fun cestina(v: Voce): Boolean {
         respiro()
         return try {
             cestinati += r.origine.cestina(v.percorso) ?: throw IOException(v.percorso)
             true
-        } catch (e: IOException) {
-            errori += Errore(v.percorso, motivo(e))
+        } catch (e: Exception) {
+            errori += Errore(v.percorso, daSegnalare(e))
             false
         }
     }
@@ -266,8 +288,8 @@ class Motore(
             if (v.cartella) for (f in r.origine.elenca(v.percorso)) if (!elimina(f)) tutto = false
             if (tutto) r.origine.elimina(v.percorso)
             tutto
-        } catch (e: IOException) {
-            errori += Errore(v.percorso, motivo(e))
+        } catch (e: Exception) {
+            errori += Errore(v.percorso, daSegnalare(e))
             false
         }
     }

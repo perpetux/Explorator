@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import com.perpetux.explorator.Luogo
 import com.perpetux.explorator.Modello
 import com.perpetux.explorator.R
+import com.perpetux.explorator.nucleo.Azione
 import com.perpetux.explorator.nucleo.Motivo
 import com.perpetux.explorator.nucleo.Voce
 import java.io.File
@@ -51,6 +52,8 @@ fun FoglioFalliti(m: Modello) {
     val f = m.falliti.firstOrNull() ?: return
     val errori = f.esito.errori
     key(f) {
+        var sicuro by remember { mutableStateOf(false) }
+        if (sicuro) Scelta(m.plurale(R.plurals.elimina_n, errori.size), { sicuro = false }, R.string.elimina to { m.eliminaFalliti(f) })
         Foglio({ m.chiudiFalliti(f) }) {
             TitoloFoglio(m.plurale(R.plurals.falliti, errori.size))
             if (f.esito.mancano > 0) Text(
@@ -70,6 +73,7 @@ fun FoglioFalliti(m: Modello) {
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.End, Alignment.CenterVertically) {
                 TextButton({ m.chiudiFalliti(f) }) { Text(stringResource(R.string.chiudi)) }
+                if (f.richiesta.azione == Azione.CESTINA) TextButton({ sicuro = true }) { Text(stringResource(R.string.elimina_sempre)) }
                 Spacer(Modifier.width(8.dp))
                 Button({ m.riprova(f) }, colors = ButtonDefaults.buttonColors(c.accento, c.suAccento)) { Text(stringResource(R.string.riprova)) }
             }
@@ -83,6 +87,7 @@ private fun motivo(x: Motivo) = when (x) {
     Motivo.NEGATO -> R.string.negato
     Motivo.TROPPO_GRANDE -> R.string.troppo_grande
     Motivo.DENTRO_SE_STESSA -> R.string.dentro_se_stessa
+    Motivo.NOME -> R.string.nome_non_ammesso
     Motivo.ALTRO -> R.string.errore
 }
 
@@ -102,7 +107,7 @@ fun FoglioDettagli(m: Modello, voci: List<Voce>, chiudi: () -> Unit) {
             }
             if (sola != null) {
                 if (sola.estensione.isNotEmpty()) Dato(R.string.tipo, sola.estensione.uppercase())
-                Dato(R.string.modificato, DateUtils.formatDateTime(contesto, sola.data, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME))
+                if (sola.data > 0) Dato(R.string.modificato, DateUtils.formatDateTime(contesto, sola.data, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME))
                 Dato(R.string.percorso, sola.percorso)
                 Comandi(R.string.copia_percorso, Icone.copia) { m.copiaTesto(contesto, sola.percorso); chiudi() }
             }

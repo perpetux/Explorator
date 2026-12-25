@@ -1,5 +1,6 @@
 package com.perpetux.explorator.locale
 
+import com.perpetux.explorator.nucleo.nomeLibero
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -49,7 +50,7 @@ object Cestino {
 
     private fun leggi(id: File, radice: String): Cestinato? {
         val file = File(id, "file").listFiles()?.firstOrNull() ?: return null
-        val origine = runCatching { File(id, "origine").readText() }.getOrNull()?.ifBlank { null }
+        val origine = File(id, "origine").takeIf { it.length() <= 8192 }?.runCatching { readText() }?.getOrNull()?.takeIf { it.isNotBlank() && '\u0000' !in it }
         return Cestinato(id.path, file, origine ?: File(radice, file.name).path, id.name.substringBefore('-').toLongOrNull() ?: id.lastModified())
     }
 
@@ -58,13 +59,12 @@ object Cestino {
         val radice = radici.firstOrNull { id.startsWith("$it/$NOME/") } ?: throw IOException(id)
         val c = leggi(File(id), radice) ?: throw IOException(id)
         // Un percorso scritto male non deve portare fuori dal volume.
-        val voluto = File(c.origine).takeIf { it.path.startsWith("$radice/") && ".." !in it.path.split('/') } ?: File(radice, c.file.name)
+        val dove = File(c.origine).takeIf { it.path.startsWith("$radice/") && ".." !in it.path.split('/') }?.parentFile ?: File(radice)
+        // Il nome è quello che si vede nel cestino.
+        val voluto = File(dove, c.file.name)
         Files.createDirectories(voluto.parentFile!!.toPath())
-        val punto = if (c.file.isDirectory) -1 else voluto.name.lastIndexOf('.')
-        val base = if (punto > 0) voluto.name.substring(0, punto) else voluto.name
-        val coda = if (punto > 0) voluto.name.substring(punto) else ""
-        val arrivo = generateSequence(0) { it + 1 }
-            .map { if (it == 0) voluto else File(voluto.parentFile, "$base ($it)$coda") }.first { !Files.exists(it.toPath()) }
+        val arrivo = if (!Files.exists(voluto.toPath())) voluto
+        else File(dove, nomeLibero(voluto.name, c.file.isDirectory) { Files.exists(File(dove, it).toPath()) })
         Files.move(c.file.toPath(), arrivo.toPath(), ATOMIC_MOVE)
         pulisci(File(id))
         return arrivo.path

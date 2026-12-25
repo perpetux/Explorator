@@ -95,7 +95,7 @@ fun ChiediNome(titolo: Int, conferma: Int, iniziale: String, chiudi: () -> Unit,
     val fuoco = remember { FocusRequester() }
     val nome = testo.text.trim()
     val valido = nome.isNotEmpty() && '/' !in nome && nome != "." && nome != ".."
-    fun ok() { if (valido) { chiudi(); if (nome != iniziale) fatto(nome) } }
+    fun ok() { if (valido) { chiudi(); if (nome != iniziale.trim()) fatto(nome) } }
     LaunchedEffect(Unit) { fuoco.requestFocus() }
     AlertDialog(
         onDismissRequest = chiudi,
@@ -125,12 +125,12 @@ fun Fila(contenuto: @Composable RowScope.() -> Unit) = Row(
 )
 
 @Composable
-fun RowScope.Opzione(nome: String, scelta: Boolean, icona: ImageVector? = null, azione: () -> Unit) {
+fun RowScope.Opzione(nome: String, scelta: Boolean, icona: ImageVector? = null, ruolo: Role = Role.RadioButton, azione: () -> Unit) {
     val c = LocalColori.current
     val colore = if (scelta) c.suAccento else c.testo
     Row(
-        Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(11.dp)).background(if (scelta) c.accento else c.barra)
-            .selectable(scelta, role = Role.RadioButton, onClick = azione),
+        Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(11.dp)).background(if (scelta) c.accento else c.barra)
+            .selectable(scelta, role = ruolo, onClick = azione),
         Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {
         if (icona != null) Icon(icona, null, Modifier.size(17.dp), tint = colore)
@@ -154,7 +154,7 @@ val ordini = listOf(
 /** Scegliere di nuovo lo stesso ordine lo inverte. */
 @Composable
 fun FilaOrdine(ordine: Ordine, inverso: Boolean, scegli: (Ordine) -> Unit) = Fila {
-    for ((o, nome) in ordini) Opzione(stringResource(nome), ordine == o, if (ordine != o) null else if (inverso) Icone.su else Icone.giu) { scegli(o) }
+    for ((o, nome) in ordini) Opzione(stringResource(nome), ordine == o, if (ordine != o) null else if (inverso) Icone.su else Icone.giu, Role.Button) { scegli(o) }
 }
 
 @Composable

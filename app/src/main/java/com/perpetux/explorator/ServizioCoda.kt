@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.perpetux.explorator.nucleo.frazione
@@ -23,6 +24,9 @@ import kotlinx.coroutines.launch
 class ServizioCoda : Service() {
     private val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var giro: Job? = null
+    private val sveglia by lazy {
+        getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "explorator:coda").apply { setReferenceCounted(false) }
+    }
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -34,12 +38,20 @@ class ServizioCoda : Service() {
     }
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
-        ServiceCompat.startForeground(this, 1, notifica(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        try {
+            ServiceCompat.startForeground(this, 1, notifica(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } catch (_: Exception) {
+            // Tempo giornaliero finito e app in background: il lavoro prosegue finché Android lo permette.
+            stopSelf()
+            return START_NOT_STICKY
+        }
         giro?.cancel()
         giro = ambito.launch {
             val coda = (application as App).coda
             while (coda.lavori.value.isNotEmpty()) {
                 getSystemService(NotificationManager::class.java).notify(1, notifica())
+                // A schermo spento il processore si fermerebbe; in pausa può farlo.
+                if (coda.pausa.value) sveglia.release() else sveglia.acquire(10_000)
                 delay(1000)
             }
             ServiceCompat.stopForeground(this@ServizioCoda, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -48,13 +60,15 @@ class ServizioCoda : Service() {
         return START_NOT_STICKY
     }
 
-    // Android 15: dopo sei ore al giorno il servizio deve fermarsi.
+    // Android 15: dopo sei ore al giorno il servizio deve fermarsi. La coda resta in pausa, si riprende dall'app.
     override fun onTimeout(startId: Int, fgsType: Int) {
+        (application as App).coda.pausa.value = true
         stopSelf()
     }
 
     override fun onDestroy() {
         ambito.cancel()
+        sveglia.release()
         super.onDestroy()
     }
 

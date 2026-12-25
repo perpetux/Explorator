@@ -18,11 +18,12 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -30,7 +31,7 @@ class Lavoro(val id: Long, val richiesta: Richiesta) {
     val avanzamento = MutableStateFlow(Avanzamento())
 }
 
-data class Finito(val richiesta: Richiesta, val esito: Esito)
+data class Finito(val richiesta: Richiesta, val esito: Esito, val annullata: Boolean = false)
 
 /** Operazioni sui file, una alla volta. Sopravvive alla schermata grazie a [ServizioCoda]. */
 class Coda(private val contesto: Context) {
@@ -40,7 +41,9 @@ class Coda(private val contesto: Context) {
 
     val lavori = MutableStateFlow<List<Lavoro>>(emptyList())
     val pausa = MutableStateFlow(false)
-    val finiti = MutableSharedFlow<Finito>(extraBufferCapacity = 64)
+    private val esiti = Channel<Finito>(Channel.UNLIMITED)
+    /** Se la schermata è chiusa gli esiti aspettano: si vedono alla riapertura. */
+    val finiti = esiti.receiveAsFlow()
 
     @Synchronized
     fun aggiungi(r: Richiesta) {
@@ -97,7 +100,7 @@ class Coda(private val contesto: Context) {
                 if (l.richiesta.arrivo === FonteLocale && esito.toccati.isNotEmpty()) {
                     MediaScannerConnection.scanFile(contesto, esito.toccati.toTypedArray(), null, null)
                 }
-                finiti.tryEmit(Finito(l.richiesta, esito))
+                esiti.trySend(Finito(l.richiesta, esito, annullata = fatto == null))
                 lavori.update { it - l }
                 avvia()
             }

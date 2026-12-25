@@ -114,6 +114,17 @@
     <string name="cambia_fonte">Change source</string>
     <string name="preferiti">Favorites</string>
     <string name="scambia">Swap panels</string>
+    <string name="apri">Open</string>
+    <string name="elimina_sempre">Delete permanently</string>
+    <string name="nome_non_ammesso">Name not allowed on this storage</string>
+    <plurals name="copiati">
+        <item quantity="one">%d item copied</item>
+        <item quantity="other">%d items copied</item>
+    </plurals>
+    <plurals name="spostati">
+        <item quantity="one">%d item moved</item>
+        <item quantity="other">%d items moved</item>
+    </plurals>
     <plurals name="elementi">
         <item quantity="one">%d item</item>
         <item quantity="other">%d items</item>

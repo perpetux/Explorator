@@ -6,6 +6,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.icu.text.Collator
+import android.icu.text.RuleBasedCollator
 import android.media.MediaScannerConnection
 import android.os.Environment
 import android.os.storage.StorageManager
@@ -30,6 +32,7 @@ import com.perpetux.explorator.nucleo.Conflitto
 import com.perpetux.explorator.nucleo.Richiesta
 import com.perpetux.explorator.nucleo.Voce
 import com.perpetux.explorator.nucleo.riprova
+import com.perpetux.explorator.nucleo.senzaAnnidati
 import com.perpetux.explorator.ui.Icone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,7 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import java.text.Collator
+import java.text.Normalizer
 
 enum class Ordine { NOME, DATA, DIMENSIONE, TIPO }
 enum class Tema { SISTEMA, CHIARO, SCURO }
@@ -71,7 +74,8 @@ class Pannello(val numero: Int) {
     var inverso by mutableStateOf(false)
     var lavoro: Job? = null
     private val scorrimenti = HashMap<String, LazyGridState>()
-    fun scorrimento(p: String) = scorrimenti.getOrPut(p) { LazyGridState() }
+    /** I risultati di una ricerca hanno il loro scorrimento: chiudendola si torna dov'era la cartella. */
+    fun scorrimento(p: String) = scorrimenti.getOrPut(if (cerca.isNullOrBlank()) p else "$p\u0000") { LazyGridState() }
 }
 
 class Modello(app: Application) : AndroidViewModel(app) {
@@ -145,6 +149,8 @@ class Modello(app: Application) : AndroidViewModel(app) {
     var rilascio by mutableStateOf<Pair<Trascinamento, String>?>(null)
     /** Cartelle su cui si può lasciare; vince la più piccola sotto il dito. */
     val bersagli = HashMap<Any, Pair<Rect, String>>()
+    /** Vero se il dito è sul pannello [p] o sulla sua linguetta. */
+    fun suDiSe(p: Pannello) = listOf("pannello${p.numero}", "linguetta${p.numero}").any { bersagli[it]?.first?.contains(dito) == true }
     val bersaglio: String?
         get() = bersagli.values.filter { it.first.contains(dito) }
             .minByOrNull { it.first.width * it.first.height }?.second
@@ -157,6 +163,13 @@ class Modello(app: Application) : AndroidViewModel(app) {
                 if (buttati.isNotEmpty()) {
                     messaggi.tryEmit(Avviso(plurale(R.plurals.nel_cestino, buttati.size), R.string.annulla_azione) { ripristina(buttati) })
                 }
+                val r = f.richiesta
+                if ((r.azione == Azione.COPIA || r.azione == Azione.SPOSTA) && !f.annullata && f.esito.errori.isEmpty() && r.conflitto != Conflitto.SALTA) {
+                    val quanti = plurale(if (r.azione == Azione.COPIA) R.plurals.copiati else R.plurals.spostati, senzaAnnidati(r.percorsi).size)
+                    val visibile = pannelli[attivo].cartella == r.cartella
+                    val dove = luoghi.firstOrNull { it.percorso == r.cartella }?.nome ?: File(r.cartella).name
+                    messaggi.tryEmit(if (visibile) Avviso(quanti) else Avviso("$quanti → $dove", R.string.apri) { vai(pannelli[attivo], r.cartella) })
+                }
                 aggiornaLuoghi()
                 aggiorna()
             }
@@ -168,7 +181,9 @@ class Modello(app: Application) : AndroidViewModel(app) {
     private fun avvisa(t: String) { messaggi.tryEmit(Avviso(t)) }
 
     private var avviato = false
-    fun avvia() {
+    /** Appena dato il permesso, per qualche istante Android può mostrare un elenco incompleto: si rilegge. */
+    fun avvia(appenaConcesso: Boolean = false) {
+        if (appenaConcesso) viewModelScope.launch { for (t in listOf(600L, 1800L)) { delay(t); aggiornaLuoghi(); aggiorna() } }
         viewModelScope.launch {
             aggiornaLuoghi()
             if (!avviato) {
@@ -178,6 +193,13 @@ class Modello(app: Application) : AndroidViewModel(app) {
                     ?.takeIf { File(it).isDirectory }?.let { vai(p, it) }
             } else aggiorna()
         }
+    }
+
+    /** Le notifiche si chiedono una volta sola. */
+    fun primaVoltaNotifiche(): Boolean {
+        if (pref.getBoolean("chiesteNotifiche", false)) return false
+        pref.edit().putBoolean("chiesteNotifiche", true).apply()
+        return true
     }
 
     private suspend fun aggiornaLuoghi() {
@@ -265,9 +287,11 @@ class Modello(app: Application) : AndroidViewModel(app) {
     fun aggiorna() { for (p in pannelli) leggi(p) }
 
     fun cercaIn(p: Pannello, testo: String?) {
+        // Con i risultati ancora a video la cartella perderebbe il punto in cui si era.
+        if (!p.cerca.isNullOrBlank() && testo.isNullOrBlank()) p.voci = emptyList()
         p.cerca = testo
         p.selezione = emptySet()
-        leggi(p, attesa = 250)
+        leggi(p, attesa = 250, daCapo = !testo.isNullOrBlank())
     }
 
     private fun leggi(p: Pannello, attesa: Long = 0, daCapo: Boolean = false) {
@@ -289,6 +313,14 @@ class Modello(app: Application) : AndroidViewModel(app) {
                 p.selezione = p.selezione.filterTo(HashSet()) { it in ci }
             } catch (_: IOException) {
                 p.voci = emptyList()
+                p.selezione = emptySet()
+                // Cartella sparita (eliminata, scheda tolta): si sale alla prima che c'è, o alle fonti.
+                val sparita = withContext(Dispatchers.IO) { !File(cartella).exists() }
+                if (sparita) {
+                    val c = withContext(Dispatchers.IO) { generateSequence(File(cartella).parentFile) { it.parentFile }.firstOrNull { it.isDirectory } }
+                    vai(p, c?.path?.takeIf { volume(it) != null })
+                    return@launch
+                }
                 p.errore = true
             }
             p.carica = false
@@ -299,20 +331,25 @@ class Modello(app: Application) : AndroidViewModel(app) {
 
     private suspend fun trova(radice: String, filtro: String): List<Voce> {
         val trovati = mutableListOf<Voce>()
+        val cercato = semplice(filtro)
         val daVedere = ArrayDeque(listOf(radice))
         while (daVedere.isNotEmpty() && trovati.size < 1000) {
             kotlin.coroutines.coroutineContext.ensureActive()
             val voci = try { FonteLocale.elenca(daVedere.removeFirst()) } catch (_: IOException) { continue }
             for (v in voci) if (visibile(v)) {
-                if (v.nome.contains(filtro, ignoreCase = true)) trovati += v
+                if (semplice(v.nome).contains(cercato, ignoreCase = true)) trovati += v
                 if (v.cartella) daVedere += v.percorso
             }
         }
         return trovati
     }
 
+    /** Senza accenti: "caffe" trova "Caffè", comunque sia scritto nel nome. */
+    private fun semplice(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(ACCENTI, "")
+
     private fun ordina(p: Pannello, v: List<Voce>): List<Voce> {
-        val c = Collator.getInstance()
+        // file2 viene prima di file10.
+        val c = Collator.getInstance().also { (it as? RuleBasedCollator)?.numericCollation = true }
         val chiavi = v.associateWith { c.getCollationKey(it.nome) }
         val nome = compareBy<Voce> { chiavi[it] }
         val poi = when (p.ordine) {
@@ -385,9 +422,14 @@ class Modello(app: Application) : AndroidViewModel(app) {
     fun cambiaPreferito(percorso: String) = salvaPreferiti(if (percorso in preferiti) preferiti - percorso else preferiti + percorso)
     fun spostaPreferito(percorso: String, di: Int) {
         val l = preferiti.toMutableList()
+        // Un preferito che ora non c'è (scheda tolta) non si vede: si scambia con il vicino visibile.
+        val visti = l.filter { p -> luoghi.any { it.percorso == p } }
+        val vicino = visti.getOrNull(visti.indexOf(percorso) + di)
+        if (percorso !in visti || vicino == null) return
         val i = l.indexOf(percorso)
-        if (i < 0 || i + di !in l.indices) return
-        l.add(i + di, l.removeAt(i))
+        val j = l.indexOf(vicino)
+        l[i] = vicino
+        l[j] = percorso
         salvaPreferiti(l)
     }
     private fun salvaPreferiti(l: List<String>) {
@@ -485,7 +527,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
 
     fun ripristina(id: List<String>) {
         viewModelScope.launch {
-            val tornati = withContext(Dispatchers.IO) { id.mapNotNull { try { Cestino.ripristina(it) } catch (_: IOException) { null } } }
+            val tornati = withContext(Dispatchers.IO) { id.mapNotNull { try { Cestino.ripristina(it) } catch (_: Exception) { null } } }
             if (tornati.size < id.size) avvisa(testo(R.string.errore)) else avvisa(plurale(R.plurals.ripristinati, tornati.size))
             if (tornati.isNotEmpty()) MediaScannerConnection.scanFile(getApplication(), tornati.toTypedArray(), null, null)
             aggiornaLuoghi()
@@ -493,6 +535,8 @@ class Modello(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Ciò che non entra nel cestino (memoria piena) si può eliminare davvero. */
+    fun eliminaFalliti(f: Finito) { falliti -= f; eliminaPerSempre(f.esito.errori.map { it.percorso }) }
     fun chiudiFalliti(f: Finito) { falliti -= f }
     fun riprova(f: Finito) {
         falliti -= f
@@ -500,7 +544,27 @@ class Modello(app: Application) : AndroidViewModel(app) {
     }
 
     fun creaCartella(p: Pannello, nome: String) = tenta { FonteLocale.creaCartella(p.cartella!!, nome) }
-    fun rinomina(percorso: String, nome: String) = tenta { FonteLocale.rinomina(percorso, nome) }
+    fun rinomina(percorso: String, nome: String) = tenta {
+        val nuovo = FonteLocale.rinomina(percorso, nome)
+        MediaScannerConnection.scanFile(getApplication(), arrayOf(percorso, nuovo), null, null)
+        viewModelScope.launch { segui(percorso, nuovo) }
+    }
+
+    /** Dopo una rinomina tutto ciò che indicava la cartella, o qualcosa al suo interno, punta al nome nuovo. */
+    private fun segui(vecchio: String, nuovo: String) {
+        fun String.spostato() = if (this == vecchio || startsWith("$vecchio/")) nuovo + removePrefix(vecchio) else this
+        for (x in listOf(ordini, viste)) {
+            val e = x.edit()
+            for ((k, v) in x.all) if (k.spostato() != k) {
+                e.remove(k)
+                if (v is Int) e.putInt(k.spostato(), v) else if (v is Boolean) e.putBoolean(k.spostato(), v)
+            }
+            e.apply()
+        }
+        if (preferiti.any { it.spostato() != it }) salvaPreferiti(preferiti.map { it.spostato() })
+        appunti = appunti?.let { a -> a.copy(percorsi = a.percorsi.map { it.spostato() }) }
+        for (p in pannelli) p.cartella?.let { if (it.spostato() != it) vai(p, it.spostato()) }
+    }
 
     private fun tenta(cosa: () -> Unit) {
         viewModelScope.launch {
@@ -535,7 +599,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
             val tipi = percorsi.map { mime(it.substringAfterLast('/')) }.distinct()
             val i = if (u.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, u[0])
             else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, u)
-            i.type = tipi.singleOrNull() ?: "*/*"
+            i.type = tipi.singleOrNull() ?: tipi.map { it.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" } ?: "*/*"
             i.clipData = ClipData.newRawUri(null, u[0]).apply { u.drop(1).forEach { addItem(ClipData.Item(it)) } }
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             c.startActivity(Intent.createChooser(i, null))
@@ -544,3 +608,5 @@ class Modello(app: Application) : AndroidViewModel(app) {
         }
     }
 }
+
+private val ACCENTI = Regex("\\p{Mn}+")

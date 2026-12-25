@@ -7,10 +7,12 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.nio.file.AccessDeniedException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.DirectoryNotEmptyException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 
 /** File del telefono, della scheda SD e delle chiavette USB, con percorsi assoluti. */
@@ -41,8 +43,9 @@ object FonteLocale : Fonte {
     }
 
     override fun elenca(cartella: String): List<Voce> =
-        (File(cartella).listFiles() ?: throw IOException(cartella))
-            .filterNot { it.name.endsWith(PARZIALE) || it.name == Cestino.NOME }.map { it.aVoce() }
+        (File(cartella).listFiles() ?: throw if (File(cartella).exists()) AccessDeniedException(cartella) else NoSuchFileException(cartella))
+            // Il cestino di un altro volume, copiato qui dentro, è una cartella come le altre.
+            .filterNot { it.name.endsWith(PARZIALE) || it.name == Cestino.NOME && cartella in Cestino.radici }.map { it.aVoce() }
 
     override fun voce(percorso: String): Voce? = File(percorso).takeIf { it.exists() }?.aVoce()
 

@@ -27,7 +27,15 @@ import com.perpetux.explorator.ui.TemaExplorator
 class MainActivity : ComponentActivity() {
     private val m: Modello by viewModels()
     private var permesso by mutableStateOf(false)
-    private val chiedi = registerForActivityResult(ActivityResultContracts.RequestPermission()) { controlla() }
+    private val chiedi = registerForActivityResult(ActivityResultContracts.RequestPermission()) { si ->
+        // Rifiutato per sempre: Android non lo chiede più, restano le impostazioni.
+        if (!si && !shouldShowRequestPermissionRationale(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+        controlla()
+    }
+    private val notifiche = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    private var controllato = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,9 +61,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun controlla() {
+        val prima = permesso
         permesso = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
         else checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-        if (permesso) m.avvia()
+        if (permesso) m.avvia(appenaConcesso = controllato && !prima)
+        controllato = true
     }
 
     private fun chiediFile() {
@@ -73,7 +83,7 @@ class MainActivity : ComponentActivity() {
     /** Alla prima operazione: serve solo per vedere l'avanzamento nella tendina. */
     private fun chiediNotifiche() {
         if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) chiedi.launch(Manifest.permission.POST_NOTIFICATIONS)
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && m.primaVoltaNotifiche()
+        ) notifiche.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 }
