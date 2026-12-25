@@ -437,7 +437,7 @@ else:
         tocca(x)
     trova('uno.txt')
     print('Prima di scollegare: processo', sh(f'pidof {PKG}'), flush=True)
-sh('sm set-virtual-disk false')
+sh(f'input keyevent 3; sleep 1; sm set-virtual-disk false; for i in 1 2 3 4; do am start -n {PKG}/.MainActivity; input keyevent 3; done; am start -n {PKG}/.MainActivity')
 for _ in range(4):
     time.sleep(1)
     print('Dopo aver scollegato: processo', sh(f'pidof {PKG}'), [x or d for x, d, _ in nodi() if x or d][:4], flush=True)

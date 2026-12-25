@@ -307,6 +307,18 @@ class Modello(app: Application) : AndroidViewModel(app) {
                 p.selezione = emptySet()
                 // Cartella sparita (eliminata, scheda tolta): si sale alla prima che c'è, o alle fonti.
                 val sparita = withContext(Dispatchers.IO) { !File(cartella).exists() }
+                // Quando si toglie una scheda Android smonta per un attimo anche la memoria interna: si aspetta che torni.
+                val radice = volume(cartella)?.percorso
+                if (sparita && radice != null) for (i in 1..8) {
+                    if (withContext(Dispatchers.IO) { File(radice).canRead() }) break
+                    p.errore = true
+                    p.carica = false
+                    delay(300)
+                }
+                if (sparita && withContext(Dispatchers.IO) { File(cartella).exists() }) {
+                    leggi(p)
+                    return@launch
+                }
                 if (sparita) {
                     val c = withContext(Dispatchers.IO) { generateSequence(File(cartella).parentFile) { it.parentFile }.firstOrNull { it.isDirectory } }
                     vai(p, c?.path?.takeIf { volume(it) != null })
