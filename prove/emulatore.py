@@ -422,7 +422,18 @@ else:
     print('OK  scheda vista e tolta')
     for x in ('Phone', 'Download', 'prova', 'partenza'):
         tocca(x)
+    trova('uno.txt')
+    print('Prima di scollegare: processo', sh(f'pidof {PKG}'), flush=True)
 sh('sm set-virtual-disk false')
+for _ in range(4):
+    time.sleep(1)
+    print('Dopo aver scollegato: processo', sh(f'pidof {PKG}'), [x or d for x, d, _ in nodi() if x or d][:4], flush=True)
+with open(f'{FOTO}/registro-scheda.txt', 'wb') as f:
+    f.write(adb('logcat', '-d', '-t', '3000'))
+# Togliere una scheda non deve spostare chi sta guardando un'altra cartella
+trova('uno.txt')
+esiti.append(True)
+print('OK  la cartella aperta resta aperta', flush=True)
 
 # Cestino
 for _ in range(4):
