@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -104,7 +106,7 @@ private fun Cosa(s: Salva, e: List<Elemento>) {
             solo.uri, null, Modifier.size(56.dp).clip(RoundedCornerShape(9.dp)).background(c.superficie), contentScale = ContentScale.Crop,
         )
         if (solo != null) OutlinedTextField(
-            s.nome, { s.nome = it }, Modifier.weight(1f), label = { Text(stringResource(R.string.nome)) }, singleLine = true,
+            s.nome, { s.nome = it }, Modifier.weight(1f).onFocusChanged { if (it.isFocused) s.scegliNome() }, label = { Text(stringResource(R.string.nome)) }, singleLine = true,
             supportingText = peso?.let { { Text(it) } },
         ) else Column {
             Text(
@@ -129,7 +131,8 @@ private fun Dove(s: Salva, mod: Modifier) {
         )
         if (sfoglia.isNotEmpty()) Tasto(Icone.piu, stringResource(R.string.nuova_cartella)) { nuova = true }
     }
-    LazyColumn(mod) {
+    // Ogni cartella si guarda dall'inizio.
+    LazyColumn(mod, remember(sfoglia) { LazyListState() }) {
         if (sfoglia == null) {
             items(s.proposte, key = { it }) { x ->
                 val l = s.luoghi.firstOrNull { it.percorso == x }

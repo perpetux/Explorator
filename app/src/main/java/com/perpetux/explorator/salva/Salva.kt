@@ -71,9 +71,15 @@ class Salva(app: Application) : AndroidViewModel(app) {
         if (lettura != null) return
         lettura = viewModelScope.launch {
             val e = withContext(Dispatchers.IO) { trova(i) }
-            e.singleOrNull()?.nome?.let { n -> nome = TextFieldValue(n, TextRange(0, n.lastIndexOf('.').let { if (it > 0) it else n.length })) }
+            e.singleOrNull()?.let { nome = TextFieldValue(it.nome) }
             elementi = e
         }
+    }
+
+    /** Toccando il campo si sceglie il nome senza l'estensione. */
+    fun scegliNome() {
+        val n = nome.text
+        nome = nome.copy(selection = TextRange(0, n.lastIndexOf('.').let { if (it > 0) it else n.length }))
     }
 
     private fun trova(i: Intent): List<Elemento> {

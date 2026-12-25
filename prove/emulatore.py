@@ -360,6 +360,7 @@ numero = re.search(r'_id=(\d+)', sh('content query --uri content://media/externa
 if numero:
     sh(f'{SALVA} -t image/png --grant-read-uri-permission --eu android.intent.extra.STREAM content://media/external/images/media/{numero[1]}')
     tocca('Other folder')
+    trova('Alarms')
     foto('41-altra-cartella')
     for x in ('Download', 'prova', 'arrivo'):
         tocca(x)
