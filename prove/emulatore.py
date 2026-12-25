@@ -405,7 +405,7 @@ if not disco or not volume:
     esiti.append(False)
     print('NO  scheda virtuale non montata', disco, sh('sm list-volumes all'))
 else:
-    sh(f'echo scheda > /storage/{volume[2]}/sulla-scheda.txt')
+    sh(f'echo scheda > /storage/{volume[2]}/scheda.txt')
     for _ in range(4):
         tocca('Back')
     time.sleep(2)
@@ -413,7 +413,7 @@ else:
     scheda = [x for x, _, _ in nodi() if re.search(r'SD|USB|Virtual|' + volume[2], x)]
     print('Volumi visti:', scheda)
     tocca(scheda[0] if scheda else 'SD card')
-    trova('sulla-scheda.txt')
+    trova('scheda.txt')
     sh(f'sm unmount {volume[1]}')
     trova('Phone')
     foto('44-scheda-tolta')
