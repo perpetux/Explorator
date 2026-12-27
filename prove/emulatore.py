@@ -497,8 +497,8 @@ for _ in range(4):
     print('Dopo aver scollegato: processo', sh(f'pidof {PKG}'), [x or d for x, d, _ in nodi() if x or d][:4], flush=True)
 with open(f'{FOTO}/registro-scheda.txt', 'wb') as f:
     f.write(adb('logcat', '-d', '-t', '3000'))
-# Togliere una scheda non deve spostare chi sta guardando un'altra cartella
-trova('uno.txt')
+# Togliere una scheda non deve spostare chi sta guardando un'altra cartella (la memoria può mancare per oltre 10 secondi)
+trova('uno.txt', attesa=60)
 esiti.append(True)
 print('OK  la cartella aperta resta aperta', flush=True)
 

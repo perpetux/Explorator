@@ -3,6 +3,7 @@ package com.perpetux.explorator.scegli
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.os.Environment
 import android.webkit.MimeTypeMap
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
@@ -125,8 +126,9 @@ class Scegli(app: Application) : AndroidViewModel(app) {
                 errore = false
             } catch (_: IOException) {
                 voci = emptyList()
-                // Cartella sparita (eliminata, scheda tolta): si torna alle fonti.
-                if (withContext(Dispatchers.IO) { File(c).exists() }) errore = true else apri(null)
+                // Cartella sparita (eliminata, scheda tolta): si torna alle fonti. Se manca anche la memoria interna è
+                // un'interruzione di Android: quando torna, osservaVolumi fa rileggere.
+                if (withContext(Dispatchers.IO) { File(c).exists() || !Environment.getExternalStorageDirectory().canRead() }) errore = true else apri(null)
             }
             carica = false
         }
