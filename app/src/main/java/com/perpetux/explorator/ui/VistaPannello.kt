@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
@@ -61,6 +62,7 @@ import com.perpetux.explorator.Modello
 import com.perpetux.explorator.Pannello
 import com.perpetux.explorator.R
 import com.perpetux.explorator.Trascinamento
+import com.perpetux.explorator.fotocamera
 import com.perpetux.explorator.locale.Cestino
 import com.perpetux.explorator.nucleo.Voce
 import kotlinx.coroutines.Dispatchers
@@ -128,34 +130,43 @@ fun VistaPannello(m: Modello, p: Pannello, due: Boolean, affiancati: Boolean, fo
 
 /** Nella griglia le cartelle sono tessere basse e larghe, i file quadrati: due misure sulla stessa griglia. */
 @Composable
-private fun Voci(m: Modello, p: Pannello, cartella: String, fondo: Dp) = BoxWithConstraints {
-    val perFile = (maxWidth / listOf(84.dp, 112.dp, 160.dp)[m.misura]).toInt().coerceAtLeast(2)
+fun GrigliaVoci(voci: List<Voce>, griglia: Boolean, misura: Int, stato: LazyGridState, fondo: Dp, cella: @Composable (Voce) -> Unit) = BoxWithConstraints {
+    val perFile = (maxWidth / listOf(84.dp, 112.dp, 160.dp)[misura]).toInt().coerceAtLeast(2)
     val perCartella = (maxWidth / 165.dp).toInt().coerceAtLeast(1)
-    val spazio = if (p.griglia) 6.dp else 0.dp
+    val spazio = if (griglia) 6.dp else 0.dp
     LazyVerticalGrid(
-        GridCells.Fixed(if (p.griglia) perFile * perCartella else 1),
-        state = p.scorrimento(cartella),
-        contentPadding = if (p.griglia) PaddingValues(start = 10.dp, end = 10.dp, top = 2.dp, bottom = fondo) else PaddingValues(bottom = fondo),
+        GridCells.Fixed(if (griglia) perFile * perCartella else 1),
+        state = stato,
+        contentPadding = if (griglia) PaddingValues(start = 10.dp, end = 10.dp, top = 2.dp, bottom = fondo) else PaddingValues(bottom = fondo),
         horizontalArrangement = Arrangement.spacedBy(spazio),
         verticalArrangement = Arrangement.spacedBy(spazio),
     ) {
-        // Tra le foto della fotocamera i nomi sono solo date e numeri: lì si vedono solo le immagini.
-        val nomi = m.nomiFotocamera || !m.fotocamera(cartella) || !p.cerca.isNullOrBlank() || !m.anteprime
         // Le cartelle vengono sempre prime; i file cominciano su una riga nuova anche se le cartelle sono dispari.
-        val cartelle = p.voci.takeWhile { it.cartella }
-        val file = p.voci.drop(cartelle.size)
-        fun parte(voci: List<Voce>) = items(
-            voci, key = { it.percorso }, contentType = { if (!p.griglia) 0 else if (it.cartella) 1 else 2 },
-            span = { GridItemSpan(if (!p.griglia) 1 else if (it.cartella) perFile else perCartella) },
-        ) { v ->
-            val gesti = Modifier.gesti(m, p, v)
-            if (!p.griglia) Riga(m, p, v, gesti) else if (v.cartella) Tessera(m, p, v, gesti) else Riquadro(p, v, nomi, gesti)
-        }
+        val cartelle = voci.takeWhile { it.cartella }
+        val file = voci.drop(cartelle.size)
+        fun parte(alcune: List<Voce>) = items(
+            alcune, key = { it.percorso }, contentType = { if (!griglia) 0 else if (it.cartella) 1 else 2 },
+            span = { GridItemSpan(if (!griglia) 1 else if (it.cartella) perFile else perCartella) },
+        ) { cella(it) }
         parte(cartelle)
-        if (p.griglia && cartelle.isNotEmpty() && file.isNotEmpty()) item("confine", span = { GridItemSpan(maxLineSpan) }) {}
+        if (griglia && cartelle.isNotEmpty() && file.isNotEmpty()) item("confine", span = { GridItemSpan(maxLineSpan) }) {}
         parte(file)
     }
 }
+
+@Composable
+private fun Voci(m: Modello, p: Pannello, cartella: String, fondo: Dp) {
+    // Tra le foto della fotocamera i nomi sono solo date e numeri: lì si vedono solo le immagini.
+    val nomi = m.nomiFotocamera || !fotocamera(cartella) || !p.cerca.isNullOrBlank() || !m.anteprime
+    GrigliaVoci(p.voci, p.griglia, m.misura, p.scorrimento(cartella), fondo) { v ->
+        VistaVoce(v, p.griglia, v.percorso in p.selezione, nomi, evidenzia(m, v), Modifier.gesti(m, p, v)) { sotto(m, p, v, it) }
+    }
+}
+
+/** Una voce in elenco o in griglia; [sotto] è la seconda riga, più corta nelle tessere. */
+@Composable
+fun VistaVoce(v: Voce, griglia: Boolean, scelto: Boolean, nomi: Boolean, sopra: Boolean, gesti: Modifier, sotto: @Composable (Boolean) -> String) =
+    if (!griglia) Riga(v, scelto, sopra, gesti, sotto(false)) else if (v.cartella) Tessera(v, scelto, sopra, gesti, sotto(true)) else Riquadro(v, scelto, nomi, gesti)
 
 /** Tocco: apre, o seleziona se c'è già una selezione. Pressione lunga: seleziona e poi trascina. */
 @Composable
@@ -219,10 +230,8 @@ private fun evidenzia(m: Modello, v: Voce) =
     m.trascinamento.let { it != null && v.cartella && v.percorso !in it.percorsi && m.bersaglio == v.percorso }
 
 @Composable
-private fun Riga(m: Modello, p: Pannello, v: Voce, gesti: Modifier) {
+private fun Riga(v: Voce, scelto: Boolean, sopra: Boolean, gesti: Modifier, sotto: String) {
     val c = LocalColori.current
-    val scelto = v.percorso in p.selezione
-    val sopra = evidenzia(m, v)
     Row(
         gesti.fillMaxWidth()
             .background(if (sopra) c.accento.copy(alpha = .45f) else if (scelto) c.barra else c.sfondo)
@@ -236,23 +245,27 @@ private fun Riga(m: Modello, p: Pannello, v: Voce, gesti: Modifier) {
         }
         Column(Modifier.weight(1f)) {
             Text(v.nome, color = c.testo, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-            Text(sotto(m, p, v), color = c.secondario, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+            Text(sotto, color = c.secondario, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.StartEllipsis)
         }
     }
 }
 
 @Composable
-private fun sotto(m: Modello, p: Pannello, v: Voce, breve: Boolean = false): String {
-    if (!p.cerca.isNullOrBlank()) return File(v.percorso).parent.orEmpty().removePrefix(p.cartella.orEmpty()).ifEmpty { "/" }
+private fun sotto(m: Modello, p: Pannello, v: Voce, breve: Boolean): String =
+    if (!p.cerca.isNullOrBlank()) File(v.percorso).parent.orEmpty().removePrefix(p.cartella.orEmpty()).ifEmpty { "/" } else descrizione(v, m.nascosti, breve)
+
+/** Peso e data di un file, contenuto e data di una cartella. */
+@Composable
+fun descrizione(v: Voce, nascosti: Boolean, breve: Boolean): String {
     val contesto = LocalContext.current
     val data = remember(v.data) {
         if (v.data <= 0) "–" else DateUtils.formatDateTime(contesto, v.data, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
     }
     if (!v.cartella) return Formatter.formatShortFileSize(contesto, v.dimensione) + " · " + data
-    val n by produceState(-1, v, m.nascosti) {
-        value = withContext(Dispatchers.IO) { File(v.percorso).list()?.count { it != Cestino.NOME && (m.nascosti || !it.startsWith(".")) } ?: -1 }
+    val n by produceState(-1, v, nascosti) {
+        value = withContext(Dispatchers.IO) { File(v.percorso).list()?.count { it != Cestino.NOME && (nascosti || !it.startsWith(".")) } ?: -1 }
     }
-    return if (n < 0) data else m.plurale(R.plurals.elementi, n) + if (breve) "" else " · $data"
+    return if (n < 0) data else contesto.resources.getQuantityString(R.plurals.elementi, n, n) + if (breve) "" else " · $data"
 }
 
 /** Permette di andare a capo dopo trattini e trattini bassi, e tra minuscola e maiuscola, mai a metà parola. */
@@ -269,13 +282,12 @@ private fun Spunta(mod: Modifier = Modifier) {
 }
 
 @Composable
-private fun Tessera(m: Modello, p: Pannello, v: Voce, gesti: Modifier) {
+private fun Tessera(v: Voce, scelto: Boolean, sopra: Boolean, gesti: Modifier, sotto: String) {
     val c = LocalColori.current
-    val scelto = v.percorso in p.selezione
     val forma = RoundedCornerShape(14.dp)
     Row(
         // La forma ritaglia anche l'effetto del tocco, quindi sta prima dei gesti.
-        Modifier.clip(forma).then(gesti).background(if (evidenzia(m, v)) c.accento.copy(alpha = .45f) else c.superficie)
+        Modifier.clip(forma).then(gesti).background(if (sopra) c.accento.copy(alpha = .45f) else c.superficie)
             .border(2.dp, if (scelto) c.segno else c.superficie.copy(alpha = 0f), forma)
             .fillMaxWidth().heightIn(min = 62.dp).padding(start = 12.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
         Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
@@ -283,15 +295,14 @@ private fun Tessera(m: Modello, p: Pannello, v: Voce, gesti: Modifier) {
         if (scelto) Spunta() else Segno(v, 28.dp)
         Column(Modifier.weight(1f)) {
             Text(v.nome, color = c.testo, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-            Text(sotto(m, p, v, breve = true), color = c.secondario, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sotto, color = c.secondario, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
-private fun Riquadro(p: Pannello, v: Voce, nomi: Boolean, gesti: Modifier) {
+private fun Riquadro(v: Voce, scelto: Boolean, nomi: Boolean, gesti: Modifier) {
     val c = LocalColori.current
-    val scelto = v.percorso in p.selezione
     val forma = RoundedCornerShape(12.dp)
     val foto = foto(v)
     Box(Modifier.clip(forma).then(gesti).aspectRatio(if (nomi) .84f else 1f).background(c.superficie)) {

@@ -14,6 +14,7 @@ Gestore di file a due pannelli per Android. Gratis, senza pubblicità né tracci
 - Trash on every volume, with undo and restore to the original place
 - Free space is checked before copying; failed files are listed with the reason and can be retried
 - Favorite folders, folder details, tappable path
+- Other apps can pick files through Explorator, and share files into it
 - Light and dark theme, English and Italian
 
 Planned: Telegram channels as folders, FTP/SFTP, SMB, WebDAV, archives.

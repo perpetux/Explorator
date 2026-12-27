@@ -75,6 +75,24 @@ class Pannello(val numero: Int) {
     fun scorrimento(p: String) = scorrimenti.getOrPut(if (cerca.isNullOrBlank()) p else "$p\u0000") { LazyGridState() }
 }
 
+fun fotocamera(cartella: String) = (cartella + "/")
+    .startsWith(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM).path + "/")
+
+/** Le cartelle prima dei file. */
+fun ordinate(ordine: Ordine, inverso: Boolean, v: List<Voce>): List<Voce> {
+    // file2 viene prima di file10.
+    val c = Collator.getInstance().also { (it as? RuleBasedCollator)?.numericCollation = true }
+    val chiavi = v.associateWith { c.getCollationKey(it.nome) }
+    val nome = compareBy<Voce> { chiavi[it] }
+    val poi = when (ordine) {
+        Ordine.NOME -> nome
+        Ordine.DATA -> compareByDescending<Voce> { it.data }.then(nome)
+        Ordine.DIMENSIONE -> compareByDescending<Voce> { it.dimensione }.then(nome)
+        Ordine.TIPO -> compareBy<Voce> { it.estensione }.then(nome)
+    }
+    return v.sortedWith(compareByDescending<Voce> { it.cartella }.then(if (inverso) poi.reversed() else poi))
+}
+
 class Modello(app: Application) : AndroidViewModel(app) {
     private val pref = app.getSharedPreferences("impostazioni", Context.MODE_PRIVATE)
     private val ordini = app.getSharedPreferences("ordini", Context.MODE_PRIVATE)
@@ -244,9 +262,6 @@ class Modello(app: Application) : AndroidViewModel(app) {
         return generateSequence(cartella) { File(it).parent.takeIf { _ -> it != radice } }.toList().reversed()
     }
 
-    fun fotocamera(cartella: String) = (cartella + "/")
-        .startsWith(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM).path + "/")
-
     fun vai(p: Pannello, cartella: String?) {
         p.selezione = emptySet()
         p.cerca = null
@@ -294,7 +309,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
             p.carica = p.voci.isEmpty()
             try {
                 val v = withContext(Dispatchers.IO) {
-                    ordina(p, if (filtro.isEmpty()) FonteLocale.elenca(cartella).filter(::visibile) else trova(cartella, filtro))
+                    ordinate(p.ordine, p.inverso, if (filtro.isEmpty()) FonteLocale.elenca(cartella).filter(::visibile) else trova(cartella, filtro))
                 }
                 p.voci = v
                 // Con un ordine nuovo si riparte dall'alto, non dal file che si stava guardando.
@@ -349,20 +364,6 @@ class Modello(app: Application) : AndroidViewModel(app) {
 
     /** Senza accenti: "caffe" trova "Caffè", comunque sia scritto nel nome. */
     private fun semplice(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(ACCENTI, "")
-
-    private fun ordina(p: Pannello, v: List<Voce>): List<Voce> {
-        // file2 viene prima di file10.
-        val c = Collator.getInstance().also { (it as? RuleBasedCollator)?.numericCollation = true }
-        val chiavi = v.associateWith { c.getCollationKey(it.nome) }
-        val nome = compareBy<Voce> { chiavi[it] }
-        val poi = when (p.ordine) {
-            Ordine.NOME -> nome
-            Ordine.DATA -> compareByDescending<Voce> { it.data }.then(nome)
-            Ordine.DIMENSIONE -> compareByDescending<Voce> { it.dimensione }.then(nome)
-            Ordine.TIPO -> compareBy<Voce> { it.estensione }.then(nome)
-        }
-        return v.sortedWith(compareByDescending<Voce> { it.cartella }.then(if (p.inverso) poi.reversed() else poi))
-    }
 
     // Impostazioni
     fun apriImpostazioni() {

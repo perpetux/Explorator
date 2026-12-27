@@ -52,7 +52,7 @@ fun ElencoFonti(m: Modello, p: Pannello, scelta: () -> Unit = {}) {
 }
 
 @Composable
-private fun Volume(l: Luogo, qui: Boolean, vai: () -> Unit) {
+fun Volume(l: Luogo, qui: Boolean, vai: () -> Unit) {
     val c = LocalColori.current
     val contesto = LocalContext.current
     Row(
@@ -76,7 +76,7 @@ private fun Volume(l: Luogo, qui: Boolean, vai: () -> Unit) {
 }
 
 @Composable
-private fun Tessere(luoghi: List<Luogo>, qui: Luogo?, vai: (Luogo) -> Unit, tieni: ((Luogo) -> Unit)? = null) = BoxWithConstraints {
+fun Tessere(luoghi: List<Luogo>, qui: Luogo?, vai: (Luogo) -> Unit, tieni: ((Luogo) -> Unit)? = null) = BoxWithConstraints {
     val c = LocalColori.current
     val perRiga = (maxWidth / 104.dp).toInt().coerceIn(2, 6)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

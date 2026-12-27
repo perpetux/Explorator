@@ -125,6 +125,10 @@
     <string name="salvataggio_interrotto">Salvataggio interrotto</string>
     <string name="niente_da_salvare">Niente da salvare</string>
     <string name="intervallo">Seleziona intervallo</string>
+    <string name="scegli_uno">Scegli file</string>
+    <string name="scegli_piu">Scegli file</string>
+    <string name="scegli">Scegli</string>
+    <string name="nessun_adatto">Nessun file adatto</string>
     <plurals name="copiati">
         <item quantity="one">%d elemento copiato</item>
         <item quantity="many">%d elementi copiati</item>

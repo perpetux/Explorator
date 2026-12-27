@@ -126,6 +126,10 @@
     <string name="salvataggio_interrotto">Saving interrupted</string>
     <string name="niente_da_salvare">Nothing to save</string>
     <string name="intervallo">Select range</string>
+    <string name="scegli_uno">Choose file</string>
+    <string name="scegli_piu">Choose files</string>
+    <string name="scegli">Choose</string>
+    <string name="nessun_adatto">No suitable files</string>
     <plurals name="copiati">
         <item quantity="one">%d item copied</item>
         <item quantity="other">%d items copied</item>

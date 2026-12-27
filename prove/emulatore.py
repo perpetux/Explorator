@@ -390,6 +390,58 @@ esiti.append(True)
 print('OK  indirizzo proprio rifiutato')
 sh('input keyevent 4')
 
+# Un'altra app chiede dei file: prima dal selettore di Android, come WhatsApp, poi direttamente
+CHI = 'com.perpetux.explorator.chiamante'
+print(adb('install', '-r', 'prove/chiamante/build/outputs/apk/release/chiamante-release.apk').decode())
+
+
+def chiedi(tipo, extra=''):
+    adb('logcat', '-c', '-b', 'main')
+    sh(f"am start -S -n {CHI}/.Chiama --es tipo '{tipo}' {extra}")
+
+
+def arrivato(nome, atteso):
+    controlla(nome, "logcat -d -v raw -s Chiamante:I | grep -v '^-'", atteso)
+
+
+chiedi('text/plain')
+tocca('Show roots')
+for _ in range(4):
+    if any(x == 'Explorator' for x, _, _ in nodi()):
+        break
+    sh('input swipe 300 1800 300 900 400')
+    time.sleep(1)
+foto('45-tra-le-app')
+tocca('Explorator')
+trova('Choose file')
+foto('46-scegli-fonti')
+for x in ('Downloads', 'prova', 'arrivo'):
+    tocca(x)
+trova('due.txt')
+esiti.append(not any('grande.bin' in (x, d) for x, d, _ in nodi()))
+print('OK  solo i file adatti' if esiti[-1] else 'NO  si vede un file del tipo sbagliato')
+foto('47-scegli-file')
+tocca('Back')
+tocca('partenza')
+tocca('uno.txt')
+arrivato('file scelto da un\'altra app', '1 uno.txt text/plain 4')
+chiedi('image/*', f'--ez piu true --es pacchetto {PKG}')
+trova('Choose files')
+tocca('Photos')
+tocca('Camera')
+time.sleep(2)
+for x in [d for _, d, _ in nodi() if d.startswith('IMG_')][:2]:
+    tocca(x)
+trova('2 selected')
+foto('48-scegli-foto')
+tocca('Choose')
+controlla('due foto insieme', "logcat -d -v raw -s Chiamante:I | grep -c ' IMG_.*image/png [1-9]'", '2')
+chiedi('*/*', f'--es pacchetto {PKG}')
+trova('Choose file')
+sh('input keyevent 4')
+arrivato('scelta annullata', 'niente')
+sh(f'am force-stop {CHI}')
+
 # Selezione a intervallo
 sh(f'cd {R}/partenza; for i in 1 2 3 4 5; do echo $i > s$i.txt; done')
 sh(f'input keyevent 3; am start -n {PKG}/.MainActivity')
