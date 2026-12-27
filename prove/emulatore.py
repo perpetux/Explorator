@@ -412,7 +412,9 @@ for _ in range(4):
     sh('input swipe 300 1800 300 900 400')
     time.sleep(1)
 foto('45-tra-le-app')
-tocca('Explorator')
+# Il nome c'è anche nella pagina coperta dal menu: si tocca quello più a sinistra.
+x, y = min(centro(b) for t, _, b in nodi() if t == 'Explorator')
+sh(f'input tap {x} {y}')
 trova('Choose file')
 foto('46-scegli-fonti')
 for x in ('Downloads', 'prova', 'arrivo'):
