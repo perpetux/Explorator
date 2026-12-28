@@ -11,6 +11,7 @@ import com.perpetux.explorator.telegram.Indice
 import com.perpetux.explorator.telegram.Miniatura
 import com.perpetux.explorator.telegram.Telegram
 import com.perpetux.explorator.telegram.filoTelegram
+import okhttp3.OkHttpClient
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -39,6 +40,10 @@ class App : Application(), ImageLoaderFactory {
 
     override fun newImageLoader() = ImageLoader.Builder(this)
         .components { add(VideoFrameDecoder.Factory()); add(AnteprimaPdf.Fabbrica()); add(Miniatura.Chiave()); add(Miniatura.Fabbrica(telegram)) }
+        // Alcuni siti rifiutano le miniature a chi si presenta con il nome della libreria.
+        .okHttpClient {
+            OkHttpClient.Builder().addInterceptor { it.proceed(it.request().newBuilder().header("User-Agent", "Explorator").build()) }.build()
+        }
         .crossfade(120)
         .build()
 }
