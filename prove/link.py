@@ -18,7 +18,7 @@ def aspetta(testo, attesa):
             return True
         time.sleep(1)
     print('Sullo schermo:', [(x or d) for x, d, _ in nodi() if x or d])
-    print(adb('logcat', '-d', '-t', '60', '*:W').decode('utf8', 'replace')[-5000:])
+    print(adb('logcat', '-d', '-s', 'Motori:W').decode('utf8', 'replace')[-5000:])
     return False
 
 
@@ -42,12 +42,27 @@ if esiti[-1]:
     controlla('galleria scaricata', f'find {R} -name "*.jpg" | wc -l', '4', attesa=90)
 sh('input keyevent 4; input keyevent 4')
 
+# Video e audio separati: li scarica yt-dlp e li unisce Android
+condividi('https://storage.googleapis.com/shaka-demo-assets/angel-one/dash.mpd')
+esiti.append(aspetta('576p', 90))
+print('OK ' if esiti[-1] else 'NO ', 'qualità di un video', flush=True)
+foto('72-link-qualita')
+if esiti[-1]:
+    tocca('Save')
+    controlla('video scaricato', f'find {R} -name "dash.mp4" | wc -l', '1', attesa=180)
+    adb('pull', f'{R}/dash.mp4', f'{FOTO}/dash.mp4')
+    p = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=codec_type:format=duration', '-of', 'csv=p=0', f'{FOTO}/dash.mp4'], capture_output=True, text=True)
+    tipi = p.stdout.split()
+    esiti.append('video' in tipi and 'audio' in tipi and any(x[0].isdigit() and 50 < float(x) < 70 for x in tipi))
+    print('OK ' if esiti[-1] else 'NO ', 'video e audio nello stesso file', tipi, p.stderr[:300], flush=True)
+sh('input keyevent 4; input keyevent 4')
+
 # YouTube spesso rifiuta le macchine di GitHub: se non risponde non è un difetto dell'app.
 condividi('https://www.youtube.com/watch?v=jNQXAC9IVRw')
 if aspetta('240p', 90):
-    foto('72-link-video')
+    foto('73-link-video')
     tocca('Save')
-    controlla('video con audio unito', f'find {R} -name "*.mp4" -size +500k | wc -l', '1', attesa=120)
+    controlla('video con audio unito', f'find {R} -name "Me at*.mp4" -size +500k | wc -l', '1', attesa=120)
 else:
     print('AVVISO YouTube non ha risposto', flush=True)
 fine(PKG)

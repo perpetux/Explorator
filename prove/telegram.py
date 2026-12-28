@@ -107,7 +107,7 @@ tocca('All chats')
 tocca('Gruppo di prova')
 vista('argomenti come cartelle', 'Mappe', 'Ricette')
 tocca('Mappe')
-vista('file di un argomento', '2 items')
+vista('file di un argomento', 'Numero 001.cbz', 'Numero 004.cbz')
 foto('55-argomento')
 
 # Un canale che vieta di salvare: si dice, e non resta niente

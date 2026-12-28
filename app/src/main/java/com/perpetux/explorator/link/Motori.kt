@@ -1,6 +1,7 @@
 package com.perpetux.explorator.link
 
 import android.content.Context
+import android.util.Log
 import com.perpetux.explorator.BuildConfig
 import com.yausername.youtubedl_common.utils.ZipUtils
 import kotlinx.coroutines.CoroutineScope
@@ -141,6 +142,8 @@ class Motori(private val c: Context) {
             } finally { guardia.cancel() }
         }
         val u = ultima ?: throw IOException("motore fermo (${p.exitValue()})")
+        // Il motivo per cui un sito non si legge, senza il link: serve a capire i guasti.
+        (if (!u.isNull("errore")) u.getString("errore") else u.optString("error")).takeIf { it.isNotEmpty() }?.let { Log.w("Motori", it.replace(LINK, "…").take(400)) }
         if (!u.isNull("errore")) throw IOException(u.getString("errore"))
         u
     }
@@ -233,6 +236,7 @@ class Motori(private val c: Context) {
     private fun ora() = System.currentTimeMillis()
 
     private companion object {
+        val LINK = Regex("https?://\\S+")
         const val YT = "yt"
         const val GALLERIA = "galleria"
         const val REGOLE = "regole"
