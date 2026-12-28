@@ -70,6 +70,11 @@ jobs:
           ls -l ./*.apk
           echo "APK=$NOME" >> "$GITHUB_ENV"
 
+      # Dai rami di prova: l'APK da provare sul telefono, senza release.
+      - uses: actions/upload-artifact@v4
+        if: github.ref != 'refs/heads/main'
+        with: { name: apk, path: "${{ env.APK }}", retention-days: 1 }
+
       - name: Prepara emulatore e foto di esempio
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
