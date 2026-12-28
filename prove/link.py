@@ -57,6 +57,38 @@ if esiti[-1]:
     print('OK ' if esiti[-1] else 'NO ', 'video e audio nello stesso file', tipi, p.stderr[:300], flush=True)
 sh('input keyevent 4; input keyevent 4')
 
+# Come i reel recenti: la qualità più alta è VP9 in un MP4, che Android non sa unire all'audio. Va scelta quella che si può unire.
+import tempfile
+sito = tempfile.mkdtemp()
+def crea(nome, *video):
+    os.makedirs(f'{sito}/{nome}')
+    v = [x for i, (codec, alto) in enumerate(video) for x in ('-map', '0:v', f'-c:v:{i}', codec, f'-filter:v:{i}', f'scale=-2:{alto}')]
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=640x480:d=6:r=24', '-f', 'lavfi', '-i', 'sine=d=6', *v, '-map', '1:a', '-c:a', 'aac',
+                    '-pix_fmt', 'yuv420p', '-dash_segment_type', 'mp4', '-f', 'dash', f'{sito}/{nome}/{nome}.mpd'], check=True)
+crea('misto', ('libvpx-vp9', 480), ('libx264', 240))
+crea('soloVp9', ('libvpx-vp9', 480))
+servizio = subprocess.Popen([sys.executable, '-m', 'http.server', '8123', '-d', sito], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+try:
+    condividi('http://10.0.2.2:8123/misto/misto.mpd')
+    esiti.append(aspetta('240p', 90))
+    print('OK ' if esiti[-1] else 'NO ', 'qualità che Android sa unire', flush=True)
+    if esiti[-1]:
+        tocca('Save')
+        controlla('video misto scaricato', f'find {R} -name "misto.mp4" -size +10k | wc -l', '1', attesa=90)
+    sh('input keyevent 4; input keyevent 4')
+    # Senza alternative non può riuscire: l'errore deve dire perché.
+    condividi('http://10.0.2.2:8123/soloVp9/soloVp9.mpd')
+    if aspetta('480p', 90):
+        tocca('Save')
+        time.sleep(15)
+        sh(f'am start -n {PKG}/.MainActivity')
+        time.sleep(3)
+        foto('74-link-non-unibile')
+        print('Solo VP9:', sh(f'ls {R}'), [x or d for x, d, _ in nodi() if x or d], flush=True)
+        sh('input keyevent 4')
+finally:
+    servizio.terminate()
+
 # YouTube spesso rifiuta le macchine di GitHub: se non risponde non è un difetto dell'app.
 condividi('https://www.youtube.com/watch?v=jNQXAC9IVRw')
 if aspetta('240p', 90):

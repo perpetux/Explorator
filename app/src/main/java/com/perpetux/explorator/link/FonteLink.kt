@@ -80,8 +80,8 @@ class FonteLink(voci: List<DaScaricare>, private val dentro: String?, cache: Fil
 
     private suspend fun ytdlp(x: Come.Ytdlp, posto: File, respiro: suspend () -> Unit, avanza: (Long) -> Unit): File {
         val r = JSONObject().put("link", x.link).put("cartella", posto.path)
+            .put("altezza", x.altezza).put("audio", x.audio)
         if (x.formato != null) r.put("formato", x.formato).put("unione", x.unione).put("estensione", x.estensione)
-        else r.put("altezza", x.altezza).put("audio", x.audio)
         val ordine = File(posto, "ordine.json").apply { writeText(r.toString()) }
         val fine = conPausa(respiro) { motori.esegui("scarica", ordine.path) { if (it.has("fatti")) avanza(it.getLong("fatti")) } }
         val file = fine.optJSONArray("file")?.let { a -> (0 until a.length()).map { File(a.getString(it)) } }.orEmpty()

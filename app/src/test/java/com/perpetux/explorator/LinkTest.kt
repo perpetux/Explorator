@@ -128,7 +128,7 @@ class LinkTest {
             .put("subtitles", listOf(JSONObject().put("language", "en").put("ext", "vtt").put("url", "https://e.com/en"), JSONObject().put("language", "it").put("is_auto", true).put("url", "https://e.com/it")))
         val t = leggiTrovato(JSONObject(d.toString()), "https://e.com/v")
         assertEquals(listOf("1080p · MP4", "720p · MP4", "M4A"), t.formati.map { it.nome })
-        assertEquals(Come.Ytdlp("https://e.com/v", "137+140", "mp4", "mp4"), t.formati[0].come)
+        assertEquals(Come.Ytdlp("https://e.com/v", "137+140", "mp4", "mp4", 1080), t.formati[0].come)
         assertEquals(-1L, t.formati[0].byte)
         assertNull(t.miniatura)
         assertEquals("en", t.sottotitolo("it")!!.lingua)

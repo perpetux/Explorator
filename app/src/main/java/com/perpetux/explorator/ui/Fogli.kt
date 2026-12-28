@@ -74,6 +74,7 @@ fun FoglioFalliti(m: Modello) {
                             listOfNotNull(stringResource(motivo(e.motivo)), File(e.percorso).parent?.let(m::leggibile)).joinToString(" · "),
                             color = c.secondario, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
                         )
+                        e.dettaglio?.let { Text(it, color = c.secondario, fontSize = 12.5.sp, maxLines = 4, overflow = TextOverflow.Ellipsis) }
                     }
                 }
             }

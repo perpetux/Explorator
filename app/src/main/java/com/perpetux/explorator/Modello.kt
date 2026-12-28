@@ -32,6 +32,7 @@ import com.perpetux.explorator.nucleo.Fonte
 import com.perpetux.explorator.nucleo.Conflitto
 import com.perpetux.explorator.nucleo.Richiesta
 import com.perpetux.explorator.nucleo.Voce
+import com.perpetux.explorator.nucleo.attendiCartella
 import com.perpetux.explorator.nucleo.riprova
 import com.perpetux.explorator.nucleo.senzaAnnidati
 import com.perpetux.explorator.nucleo.traScelti
@@ -437,25 +438,18 @@ class Modello(app: Application) : AndroidViewModel(app) {
                     p.selezione = emptySet()
                     // Cartella sparita (eliminata, scheda tolta): si sale alla prima che c'è, o alle fonti.
                     val sparita = fonte === FonteLocale && withContext(Dispatchers.IO) { !File(cartella).exists() }
-                    // Quando si toglie una scheda Android smonta anche la memoria interna, a volte per più di dieci secondi:
-                    // quella torna sempre e si aspetta; una scheda può non tornare.
-                    val radice = volume(cartella)?.percorso
-                    val interna = radice == Environment.getExternalStorageDirectory().path
-                    var tentativi = 0
-                    if (sparita && radice != null) while (interna || tentativi++ < 8) {
-                        if (withContext(Dispatchers.IO) { File(radice).canRead() }) break
-                        p.errore = true
-                        p.carica = false
-                        delay(300)
-                    }
-                    if (sparita && withContext(Dispatchers.IO) { File(cartella).exists() }) {
-                        leggi(p)
-                        return@launch
-                    }
                     if (sparita) {
+                        val radice = volume(cartella)?.percorso
+                        val dove = if (radice == null) null else {
+                            p.errore = true
+                            p.carica = false
+                            attendiCartella(
+                                cartella, radice, radice == Environment.getExternalStorageDirectory().path,
+                                { withContext(Dispatchers.IO) { File(it).canRead() } }, { withContext(Dispatchers.IO) { File(it).isDirectory } },
+                            )
+                        }
                         p.arriva = false
-                        val c = withContext(Dispatchers.IO) { generateSequence(File(cartella).parentFile) { it.parentFile }.firstOrNull { it.isDirectory } }
-                        vai(p, c?.path?.takeIf { volume(it) != null })
+                        if (dove == cartella) leggi(p) else vai(p, dove)
                         return@launch
                     }
                     p.errore = true

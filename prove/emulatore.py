@@ -294,6 +294,15 @@ controlla('salva un link', "tr -d '\\r' < /sdcard/Download/Esempio.url", '[Inter
 numero = re.search(r'_id=(\d+)', sh('content query --uri content://media/external/images/media --projection _id'))
 if numero:
     sh(f'{SALVA} -t image/png --grant-read-uri-permission --eu android.intent.extra.STREAM content://media/external/images/media/{numero[1]}')
+    # Il foglio deve aprirsi tutto anche se il contenuto arriva durante l'animazione
+    for _ in range(6):
+        trova('Save')
+        sh('input keyevent 4')
+        time.sleep(1.5)
+        sh(f'{SALVA} -t image/png --grant-read-uri-permission --eu android.intent.extra.STREAM content://media/external/images/media/{numero[1]}')
+    trova('Save')
+    esiti.append(True)
+    print('OK  foglio aperto per intero')
     tocca('Other folder')
     trova('Alarms')
     foto('41-altra-cartella')

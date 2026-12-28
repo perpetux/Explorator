@@ -17,6 +17,39 @@ def di(oggetto):
     uscita.flush()
 
 
+def sistema(i):
+    """Prepara i formati per l'estrattore, che scarta quelli senza codec dichiarati e propone unioni che Android non sa fare."""
+    for e in i.get("entries") or []:
+        if isinstance(e, dict):
+            sistema(e)
+
+    def c_e(x):
+        return x and x != "none"
+
+    formati = i.get("formats") or []
+    for f in formati:
+        # Codec non dichiarati in un MP4 intero (Instagram, X): sono H.264 e AAC. "none" vuol dire che manca davvero.
+        if f.get("ext") == "mp4" and str(f.get("protocol") or "").startswith("http") and not f.get("vcodec") and not c_e(f.get("acodec")):
+            f["vcodec"] = "h264"
+            f["acodec"] = f.get("acodec") or "aac"
+    if any(c_e(f.get("acodec")) for f in formati):
+        # VP9 e AV1 da unire all'audio in un MP4: Android non lo fa.
+        def difficile(f):
+            return f.get("ext") == "mp4" and str(f.get("vcodec")).startswith(("vp", "av01")) and not c_e(f.get("acodec"))
+
+        if any(c_e(f.get("vcodec")) and not difficile(f) for f in formati):
+            i["formats"] = [f for f in formati if not difficile(f)]
+
+
+def muti(dati):
+    """Un video che non ha audio da nessuna parte è già completo."""
+    for x in [dati, *(dati.get("items") or [])]:
+        formati = x.get("formats") or []
+        if formati and all(f["category"] == "video_only" for f in formati):
+            for f in formati:
+                f["category"] = "video_audio"
+
+
 def prepara_ytdlp():
     """YouTube richiede un motore JavaScript: l'estrattore non lo sa, lo si aggiunge a ogni uso di yt-dlp."""
     import yt_dlp
@@ -32,6 +65,15 @@ def prepara_ytdlp():
         originale(self, params, *a, **k)
 
     yt_dlp.YoutubeDL.__init__ = nuovo
+    estrai = yt_dlp.YoutubeDL.extract_info
+
+    def estrai_e_sistema(self, url, download=True, *a, **k):
+        i = estrai(self, url, download, *a, **k)
+        if i and not download:
+            sistema(i)
+        return i
+
+    yt_dlp.YoutubeDL.extract_info = estrai_e_sistema
     return yt_dlp
 
 
@@ -51,6 +93,7 @@ def analizza(link):
     yt_dlp = prepara_ytdlp()
     r = json.loads(android_extractor.analyze_url_json(link))
     dati = r.get("data") or {}
+    muti(dati)
     if not r.get("ok") or dati.get("is_collection") or dati.get("formats"):
         return r
     # Riconosciuto ma senza formati: può essere un'immagine, o un sito che non dichiara i codec.
@@ -75,16 +118,26 @@ def analizza(link):
 
 
 def scarica(r):
+    yt_dlp = prepara_ytdlp()
+    if r.get("formato"):
+        try:
+            return prendi(yt_dlp, r, r["formato"], r.get("unione"), r.get("estensione"))
+        except yt_dlp.utils.DownloadError as e:
+            if "Requested format is not available" not in str(e):
+                raise
+            # Tra la ricerca e lo scaricamento il sito ha cambiato i formati: si prende il più vicino.
     import android_extractor
 
-    yt_dlp = prepara_ytdlp()
-    formato, unione, estensione = r.get("formato"), r.get("unione"), r.get("estensione")
-    if not formato:
-        dati = android_extractor._try_ytdlp(r["link"], allow_generic=True)
-        f = scegli((dati or {}).get("formats") or [], r.get("altezza"), r.get("audio"))
-        if f is None:
-            raise RuntimeError("nessun formato adatto")
-        formato, unione, estensione = f["format_id"], f["mux_format"], f["ext"]
+    dati = android_extractor._try_ytdlp(r["link"], allow_generic=True) or {}
+    muti(dati)
+    formati = [f for f in dati.get("formats") or [] if not r.get("estensione") or f["ext"] == r["estensione"]]
+    f = scegli(formati, r.get("altezza"), r.get("audio"))
+    if f is None:
+        raise RuntimeError("nessun formato adatto")
+    prendi(yt_dlp, r, f["format_id"], f["mux_format"], f["ext"])
+
+
+def prendi(yt_dlp, r, formato, unione, estensione):
     # Separati da virgola: video e audio restano due file, li unisce Android.
     parti = formato.split("+") if unione else [formato]
     fatti, finiti, ultimo = {}, [], 0.0

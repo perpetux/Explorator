@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -40,6 +41,7 @@ import com.perpetux.explorator.ui.LocalColori
 import com.perpetux.explorator.ui.Scelta
 import com.perpetux.explorator.ui.Tasto
 import com.perpetux.explorator.ui.TitoloFoglio
+import kotlinx.coroutines.delay
 import java.io.File
 
 /** Dal menu Condividi di qualunque app: sceglie nome e cartella, poi copia in background. */
@@ -68,13 +70,23 @@ class SalvaActivity : AttivitaFile() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FoglioSalva(s: Salva, permesso: Boolean, chiediFile: () -> Unit, chiudi: () -> Unit) = ModalBottomSheet(
-    chiudi, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = LocalColori.current.sfondo,
-    properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
-) {
+private fun FoglioSalva(s: Salva, permesso: Boolean, chiediFile: () -> Unit, chiudi: () -> Unit) {
+    val foglio = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        chiudi, sheetState = foglio, containerColor = LocalColori.current.sfondo,
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
+    ) { Contenuto(s, permesso, foglio, chiediFile, chiudi) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Contenuto(s: Salva, permesso: Boolean, foglio: SheetState, chiediFile: () -> Unit, chiudi: () -> Unit) {
     val c = LocalColori.current
+    // Se il contenuto cresce mentre il foglio si apre, il foglio può fermarsi all'altezza di prima, coi tasti fuori dallo schermo.
+    var altezza by remember { mutableIntStateOf(0) }
+    LaunchedEffect(altezza) { if (altezza > 0) { delay(400); foglio.expand() } }
     BackHandler { if (!s.su()) chiudi() }
-    Column(Modifier.imePadding().padding(bottom = 12.dp)) {
+    Column(Modifier.onSizeChanged { altezza = it.height }.imePadding().padding(bottom = 12.dp)) {
         val e = s.elementi
         TitoloFoglio(stringResource(R.string.salva_in))
         if (e == null || s.parte) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(24.dp), color = c.segno)

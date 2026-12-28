@@ -30,8 +30,8 @@ data class Avanzamento(
 
 enum class Motivo { SPARITO, SPAZIO, NEGATO, TROPPO_GRANDE, DENTRO_SE_STESSA, NOME, ALTRO }
 
-/** [cartella] è dove il file doveva arrivare, per poter riprovare solo quello. */
-data class Errore(val percorso: String, val motivo: Motivo, val cartella: String = "")
+/** [cartella] è dove il file doveva arrivare, per poter riprovare solo quello; [dettaglio] c'è se il motivo non è tra quelli noti. */
+data class Errore(val percorso: String, val motivo: Motivo, val cartella: String = "", val dettaglio: String? = null)
 
 /** [mancano]: byte che non ci stanno; in quel caso non è stato copiato niente. */
 data class Esito(
@@ -78,6 +78,12 @@ fun traScelti(voci: List<String>, scelti: Set<String>): Set<String> {
     val prima = voci.indexOfFirst { it in scelti }
     return if (prima < 0) scelti else scelti + voci.subList(prima, voci.indexOfLast { it in scelti } + 1)
 }
+
+private val INDIRIZZO = Regex("https?://\\S+")
+
+/** Ciò che ha detto il sistema o il sito, senza indirizzi. */
+private fun dettaglio(e: Exception) = if (motivo(e) != Motivo.ALTRO) null
+    else e.message?.replace(INDIRIZZO, "…")?.lineSequence()?.firstOrNull()?.removePrefix("ERROR: ")?.trim()?.take(200)?.ifEmpty { null }
 
 private fun daSegnalare(e: Exception) = if (e is CancellationException || e is InterruptedException) throw e else motivo(e)
 
@@ -233,7 +239,7 @@ class Motore(
             a = a.copy(file = a.file + 1)
             return true
         } catch (e: Exception) {
-            errori += Errore(v.percorso, daSegnalare(e), cartella)
+            errori += Errore(v.percorso, daSegnalare(e), cartella, dettaglio(e))
             return false
         }
     }
@@ -288,7 +294,7 @@ class Motore(
             cestinati += r.origine.cestina(v.percorso) ?: throw IOException(v.percorso)
             true
         } catch (e: Exception) {
-            errori += Errore(v.percorso, daSegnalare(e))
+            errori += Errore(v.percorso, daSegnalare(e), dettaglio = dettaglio(e))
             false
         }
     }
@@ -301,7 +307,7 @@ class Motore(
             if (tutto) r.origine.elimina(v.percorso)
             tutto
         } catch (e: Exception) {
-            errori += Errore(v.percorso, daSegnalare(e))
+            errori += Errore(v.percorso, daSegnalare(e), dettaglio = dettaglio(e))
             false
         }
     }

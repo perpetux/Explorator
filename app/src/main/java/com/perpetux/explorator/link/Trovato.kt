@@ -11,7 +11,7 @@ sealed interface Come {
         val audio: String? = null, val intestazioniAudio: Map<String, String> = emptyMap(), val unione: String? = null,
     ) : Come
 
-    /** Lo scarica yt-dlp dalla pagina [link]. Senza [formato] sceglie il migliore entro [altezza] (0: nessun limite). */
+    /** Lo scarica yt-dlp dalla pagina [link]. Senza [formato], o se non c'è più, sceglie il migliore entro [altezza] (0: nessun limite). */
     data class Ytdlp(
         val link: String, val formato: String? = null, val unione: String? = null, val estensione: String? = null,
         val altezza: Int = 0, val audio: Boolean = false,
@@ -53,9 +53,9 @@ fun leggiTrovato(d: JSONObject, link: String): Trovato {
     val formati = d.elenco("formats").filter { it.optString("category") != "video_only" }.mapNotNull { f ->
         val id = f.optString("format_id")
         val est = estensione(f.testo("ext")).ifEmpty { "mp4" }
-        val come = if (ytdlp && id != "original") Come.Ytdlp(link, id, f.testo("mux_format"), est) else diretto(f) ?: return@mapNotNull null
         val audio = f.optString("category") == "audio"
         val altezza = if (f.isNull("height")) 0 else f.optInt("height")
+        val come = if (ytdlp && id != "original") Come.Ytdlp(link, id, f.testo("mux_format"), est, altezza, audio) else diretto(f) ?: return@mapNotNull null
         val veloce = f.optDouble("fps", 0.0).takeIf { it > 30 }?.toInt()?.toString().orEmpty()
         val qualita = if (audio) f.optDouble("abr", 0.0).takeIf { it > 0 }?.let { "${it.toInt()} kbps" } else if (altezza > 0) "${altezza}p$veloce" else null
         Formato(listOfNotNull(qualita, est.uppercase()).joinToString(" · "), est, f.lungo("filesize_bytes"), audio, altezza, come)

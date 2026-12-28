@@ -12,7 +12,7 @@ import java.util.Base64
 data class Regole(val numero: Int, val file: Map<String, String>) {
     companion object {
         /** Numero delle regole dentro questa build: va alzato insieme a ogni modifica degli script. */
-        const val INCLUSE = 1
+        const val INCLUSE = 2
         /** Cambia quando gli script vecchi e l'app non si capiscono più. */
         const val PROTOCOLLO = 1
         val NOMI = setOf("ponte.py", "android_extractor.py", "instagram.js")
