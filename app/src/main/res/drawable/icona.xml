@@ -1,7 +1,0 @@
-<!-- Occhi che guardano fuori dalla cartella; la cartella, da bordo a bordo, è in icona_fondo. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#1D1522" android:pathData="M43 46H65a14 14 0 0 1 0 28H43a14 14 0 0 1 0 -28z" />
-    <path android:fillColor="#FFF8F1" android:pathData="M34.2 60a9.2 9.2 0 1 0 18.4 0a9.2 9.2 0 1 0 -18.4 0zM55.4 60a9.2 9.2 0 1 0 18.4 0a9.2 9.2 0 1 0 -18.4 0z" />
-    <path android:fillColor="#1D1522" android:pathData="M41.7 58.7a4.8 4.8 0 1 0 9.6 0a4.8 4.8 0 1 0 -9.6 0zM62.9 58.7a4.8 4.8 0 1 0 9.6 0a4.8 4.8 0 1 0 -9.6 0z" />
-</vector>
