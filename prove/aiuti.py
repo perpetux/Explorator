@@ -72,6 +72,14 @@ def lungo(t, destra=None):
     time.sleep(.8)
 
 
+def alle_fonti(segno='Trash'):
+    """Indietro finché non si vedono le fonti."""
+    for _ in range(8):
+        if any(segno in (x, d) for x, d, _ in nodi()):
+            return
+        tocca('Back')
+
+
 def controlla(nome, comando, atteso, attesa=15):
     fine = time.time() + attesa
     while True:

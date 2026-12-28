@@ -1,10 +1,22 @@
 package com.perpetux.explorator.ui
 
 import android.text.format.Formatter
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -17,6 +29,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -28,17 +45,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.perpetux.explorator.Fine
 import com.perpetux.explorator.Luogo
 import com.perpetux.explorator.Modello
 import com.perpetux.explorator.Pannello
 import com.perpetux.explorator.R
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Tutte le fonti per gruppi: nel foglio e nella pagina di un pannello ancora vuoto. */
 @Composable
 fun ElencoFonti(m: Modello, p: Pannello, scelta: () -> Unit = {}) {
     val qui = p.cartella?.let { m.fonte(it)?.percorso }
     var preferito by remember { mutableStateOf<Luogo?>(null) }
-    fun vai(l: Luogo) { m.vai(p, l.percorso); scelta() }
+    fun vai(l: Luogo) { m.vai(p, l.percorso, daFonti = true); scelta() }
     Column(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
         for (l in m.luoghi) if (l.volume) Volume(l, l.percorso == qui) { vai(l) }
         Tessere(m.luoghi.filter { !it.volume && !it.preferito }, qui, ::vai)
@@ -62,9 +82,10 @@ fun ElencoFonti(m: Modello, p: Pannello, scelta: () -> Unit = {}) {
 fun Volume(l: Luogo, qui: Boolean, vai: () -> Unit) {
     val c = LocalColori.current
     val contesto = LocalContext.current
+    val tocco = remember { MutableInteractionSource() }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(if (qui) c.barra else c.superficie)
-            .clickable(role = Role.Button, onClick = vai).semantics { selected = qui }.padding(16.dp),
+        Modifier.fillMaxWidth().cede(tocco, LARGA).clip(RoundedCornerShape(15.dp)).background(if (qui) c.barra else c.superficie)
+            .clickable(tocco, LocalIndication.current, role = Role.Button, onClick = vai).semantics { selected = qui }.padding(16.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
         Icon(l.icona, null, Modifier.size(26.dp), tint = c.segno)
@@ -85,12 +106,13 @@ fun Volume(l: Luogo, qui: Boolean, vai: () -> Unit) {
 @Composable
 fun Tessere(luoghi: List<Luogo>, qui: String?, vai: (Luogo) -> Unit, tieni: ((Luogo) -> Unit)? = null) = BoxWithConstraints {
     val c = LocalColori.current
+    val tocchi = remember { HashMap<String, MutableInteractionSource>() }
     val perRiga = (maxWidth / 104.dp).toInt().coerceIn(2, 6)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (riga in luoghi.chunked(perRiga)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (l in riga) Column(
-                Modifier.weight(1f).height(74.dp).clip(RoundedCornerShape(15.dp)).background(if (l.percorso == qui) c.barra else c.superficie)
-                    .combinedClickable(role = Role.Button, onLongClick = tieni?.let { { it(l) } }) { vai(l) }.semantics { selected = l.percorso == qui }
+                Modifier.weight(1f).height(74.dp).cede(tocchi.getOrPut(l.percorso) { MutableInteractionSource() }, MEDIA).clip(RoundedCornerShape(15.dp)).background(if (l.percorso == qui) c.barra else c.superficie)
+                    .combinedClickable(tocchi.getValue(l.percorso), LocalIndication.current, role = Role.Button, onLongClick = tieni?.let { { it(l) } }) { vai(l) }.semantics { selected = l.percorso == qui }
                     .padding(horizontal = 8.dp),
                 Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
             ) {
@@ -108,9 +130,10 @@ private fun Titoletto(testo: String) = Text(testo, Modifier.padding(start = 4.dp
 @Composable
 private fun RigaFonte(icona: ImageVector, nome: String, valore: String, apri: () -> Unit) {
     val c = LocalColori.current
+    val tocco = remember { MutableInteractionSource() }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(c.superficie)
-            .clickable(role = Role.Button, onClick = apri).padding(horizontal = 16.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().cede(tocco, LARGA).clip(RoundedCornerShape(15.dp)).background(c.superficie)
+            .clickable(tocco, LocalIndication.current, role = Role.Button, onClick = apri).padding(horizontal = 16.dp, vertical = 14.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
         Icon(icona, null, Modifier.size(24.dp), tint = c.segno)
@@ -130,8 +153,22 @@ fun FoglioFonti(m: Modello) {
 /** I due pannelli in basso. Toccare l'altro ci passa; toccare quello aperto ne cambia la fonte; trascinarci sopra porta lì i file. */
 @Composable
 fun BarraPannelli(m: Modello) = Barra {
-    Row(Modifier.weight(1f).padding(horizontal = 6.dp), Arrangement.spacedBy(6.dp)) {
-        for (p in m.pannelli) Linguetta(m, p, Modifier.weight(1f))
+    val c = LocalColori.current
+    val dove = animateFloatAsState(m.attivo.toFloat(), tween(300, easing = Posa))
+    val mano = m.inMano
+    val piena = animateFloatAsState(if (mano != null) .4f else 1f, tween(200))
+    Row(
+        // La pillola passa da un pannello all'altro sotto i nomi.
+        Modifier.weight(1f).padding(horizontal = 6.dp).height(IntrinsicSize.Min).drawBehind {
+            val passo = (size.width + 6.dp.toPx()) / 2
+            val una = Size(passo - 6.dp.toPx(), size.height)
+            val tondo = CornerRadius(size.height / 2)
+            for (p in m.pannelli) if (mano == null || mano.da === p) drawRoundRect(c.barra, Offset(p.numero * passo, 0f), una, tondo)
+            drawRoundRect(c.accento, Offset(dove.value * passo, 0f), una, tondo, alpha = piena.value)
+        },
+        Arrangement.spacedBy(6.dp),
+    ) {
+        for (p in m.pannelli) Linguetta(m, p, Modifier.weight(1f).fillMaxHeight())
     }
 }
 
@@ -142,30 +179,55 @@ private fun Linguetta(m: Modello, p: Pannello, mod: Modifier) {
     val aperta = m.attivo == p.numero
     val fonte = cartella?.let { m.fonte(it) }
     val inFonte = fonte != null && fonte.percorso == cartella
-    val sopra = m.trascinamento.let { it != null && it.da !== p && cartella != null && m.bersaglio == cartella }
-    val colore = if (aperta) c.suAccento else c.testo
+    // Mentre si trascina, l'altro pannello si fa avanti e tira i file verso di sé.
+    val chiama = cartella != null && m.inMano.let { it != null && it.da !== p } && !m.fonteDi(cartella).solaLettura
+    val presa = chiama && m.presa
+    val alza by animateFloatAsState(if (chiama) 1f else 0f, spring(.6f, Spring.StiffnessMediumLow))
+    val stretta by animateFloatAsState(if (presa) 1f else 0f, spring(.6f, Spring.StiffnessMedium))
+    val fondo by animateColorAsState(if (presa) c.accento else c.barra, tween(140))
+    val colore by animateColorAsState(if (aperta || presa) c.suAccento else c.testo, tween(200))
+    val colpo = remember { Animatable(0f) }
+    val vita = rememberCoroutineScope()
+    val cade = m.volo.let { it != null && it.fine == Fine.CADE && it.dove?.chiave == "linguetta${p.numero}" }
+    LaunchedEffect(cade) {
+        if (cade) vita.launch { delay(150); colpo.animateTo(1f, tween(80)); colpo.animateTo(0f, spring(.4f, Spring.StiffnessMedium)) }
+    }
     val cambia = stringResource(R.string.cambia_fonte)
-    val forma = CircleShape
-    Row(
-        mod.destinazione(m, "linguetta${p.numero}", cartella).heightIn(min = 50.dp).clip(forma).background(if (aperta) c.accento else c.barra)
-            .border(3.dp, if (sopra) c.segno else c.barra.copy(alpha = 0f), forma)
-            // Non Role.Tab: a una scheda già scelta il lettore di schermo toglie il tocco, che qui cambia la fonte.
-            .selectable(aperta, role = Role.Button) { if (!aperta) m.attivo = p.numero else if (cartella != null) m.scegliFonte = p }
-            .padding(start = 16.dp, end = 12.dp),
-        Arrangement.spacedBy(9.dp), Alignment.CenterVertically,
-    ) {
-        Icon(if (fonte == null) Icone.fonti else fonte.icona, null, Modifier.size(21.dp), tint = colore)
-        Column(Modifier.weight(1f)) {
-            Text(
-                if (cartella == null) stringResource(R.string.sorgenti) else if (inFonte) fonte!!.nome else m.nome(cartella),
-                color = colore, fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
-            )
-            // Nella radice di una fonte basta il suo nome.
-            if (fonte != null && !inFonte) Text(
-                fonte.nome, color = if (aperta) c.suAccento else c.secondario, fontSize = 11.5.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+    val tocco = remember { MutableInteractionSource() }
+    // La posizione si misura sul contenitore, che resta fermo.
+    Box(mod.destinazione(m, "linguetta${p.numero}", cartella), propagateMinConstraints = true) {
+        Row(
+            Modifier.graphicsLayer {
+                val tende = maxOf(if (chiama) m.tiro.forza else 0f, stretta)
+                val verso = m.calamita?.let { m.dito - it.center } ?: Offset.Zero
+                val massimo = 11.dp.toPx()
+                translationX = (verso.x * .12f).coerceIn(-massimo, massimo) * tende
+                translationY = -6.dp.toPx() * alza + (verso.y * .12f).coerceIn(-massimo, massimo) * tende
+                scaleX = 1 + .03f * alza + .04f * stretta + .08f * colpo.value
+                scaleY = 1 + .06f * alza + .08f * stretta + .16f * colpo.value
+            }.cede(tocco, MEDIA).heightIn(min = 50.dp).clip(CircleShape)
+                .drawBehind { if (chiama || alza > .01f) drawRect(fondo) }
+                // Non Role.Tab: a una scheda già scelta il lettore di schermo toglie il tocco, che qui cambia la fonte.
+                .selectable(aperta, tocco, LocalIndication.current, role = Role.Button) { if (!aperta) m.attivo = p.numero else if (cartella != null) m.scegliFonte = p }
+                .padding(start = 16.dp, end = 12.dp),
+            Arrangement.spacedBy(9.dp), Alignment.CenterVertically,
+        ) {
+            AnimatedContent(
+                if (cartella != null && m.arrivati == cartella) Icone.spunta else if (fonte == null) Icone.fonti else fonte.icona,
+                transitionSpec = { (scaleIn(spring(.5f, Spring.StiffnessMedium), .4f) + fadeIn(tween(100))) togetherWith fadeOut(tween(90)) },
+            ) { Icon(it, null, Modifier.size(21.dp), tint = colore) }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (cartella == null) stringResource(R.string.sorgenti) else if (inFonte) fonte!!.nome else m.nome(cartella),
+                    color = colore, fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
+                )
+                // Nella radice di una fonte basta il suo nome.
+                if (fonte != null && !inFonte) Text(
+                    fonte.nome, color = if (aperta || presa) colore else c.secondario, fontSize = 11.5.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (aperta && cartella != null) Icon(Icone.giuPiccolo, null, Modifier.size(18.dp).semantics { contentDescription = cambia }, tint = colore)
         }
-        if (aperta && cartella != null) Icon(Icone.giuPiccolo, null, Modifier.size(18.dp).semantics { contentDescription = cambia }, tint = colore)
     }
 }
 

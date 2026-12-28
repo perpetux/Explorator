@@ -5,7 +5,10 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.activity.viewModels
+import androidx.compose.foundation.Indication
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -86,9 +89,9 @@ private fun Schermo(s: Scegli, permesso: Boolean, chiediFile: () -> Unit, chiudi
                     Modifier.align(Alignment.Center), color = c.secondario,
                 )
                 val nomi = s.nomiFotocamera || !fotocamera(cartella) || !s.anteprime
-                GrigliaVoci(s.voci, s.griglia, s.misura, s.scorrimento(cartella), 12.dp) { v ->
+                GrigliaVoci(s.voci, s.griglia, s.misura, s.scorrimento(cartella), 12.dp) { v, tocco ->
                     val scelto = v.percorso in s.scelti
-                    VistaVoce(v, s.griglia, scelto, nomi, false, Modifier.tocco(s, v, scelto, consegna)) { descrizione(v, s.nascosti, it) }
+                    VistaVoce(v, s.griglia, scelto, nomi, false, Modifier.tocco(s, v, scelto, tocco, LocalIndication.current, consegna)) { descrizione(v, s.nascosti, it) }
                 }
             }
         }
@@ -103,10 +106,10 @@ private fun Schermo(s: Scegli, permesso: Boolean, chiediFile: () -> Unit, chiudi
 }
 
 /** Un file solo: toccarlo basta. Se l'altra app ne accetta di più, si segnano e si conferma. */
-private fun Modifier.tocco(s: Scegli, v: Voce, scelto: Boolean, consegna: (List<String>) -> Unit) = when {
-    v.cartella -> clickable(role = Role.Button) { s.apri(v.percorso) }
-    s.piu -> toggleable(scelto, role = Role.Checkbox) { s.tocca(v) }
-    else -> clickable(role = Role.Button) { s.consegna(listOf(v.percorso), consegna) }
+private fun Modifier.tocco(s: Scegli, v: Voce, scelto: Boolean, tocco: MutableInteractionSource, segno: Indication, consegna: (List<String>) -> Unit) = when {
+    v.cartella -> clickable(tocco, segno, role = Role.Button) { s.apri(v.percorso) }
+    s.piu -> toggleable(scelto, tocco, segno, role = Role.Checkbox) { s.tocca(v) }
+    else -> clickable(tocco, segno, role = Role.Button) { s.consegna(listOf(v.percorso), consegna) }
 }
 
 @Composable

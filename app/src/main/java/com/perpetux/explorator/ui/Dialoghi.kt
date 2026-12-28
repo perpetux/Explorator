@@ -76,9 +76,9 @@ fun Dialoghi(m: Modello) {
     m.rilascio?.let { (t, dove) ->
         val nome = m.luoghi.firstOrNull { it.percorso == dove }?.nome ?: m.nome(dove)
         Scelta(
-            m.plurale(R.plurals.elementi, t.percorsi.size) + " → " + nome, { m.rilascio = null },
-            R.string.copia to { m.chiedi(Azione.COPIA, t.percorsi, dove) },
-            R.string.sposta to { m.chiedi(Azione.SPOSTA, t.percorsi, dove) },
+            m.plurale(R.plurals.elementi, t.percorsi.size) + " → " + nome, { m.rispondi(null) },
+            R.string.copia to { m.rispondi(Azione.COPIA) },
+            R.string.sposta to { m.rispondi(Azione.SPOSTA) },
         )
     }
     m.conflitto?.let {
@@ -249,7 +249,10 @@ fun BarraAzioni(m: Modello, p: Pannello, due: Boolean) {
     val contesto = LocalContext.current
     var rinomina by remember { mutableStateOf<String?>(null) }
     var elimina by remember { mutableStateOf<List<String>?>(null) }
-    val scelti = p.selezione.toList()
+    // Finché la barra scende si vedono ancora i comandi di prima.
+    val ultima = remember { arrayOf(p.selezione) }
+    if (p.selezione.isNotEmpty()) ultima[0] = p.selezione
+    val scelti = ultima[0].toList()
     val altra = m.pannelli[1 - p.numero].cartella?.takeIf { due && it != p.cartella && !m.fonteDi(it).solaLettura }
     val ferma = p.cartella?.let { m.fonteDi(it).solaLettura } == true
     // Con l'altro pannello aperto si va dritti lì; altrimenti si sceglie dove incollare.
@@ -260,7 +263,7 @@ fun BarraAzioni(m: Modello, p: Pannello, due: Boolean) {
         Comando(Icone.copia, stringResource(R.string.copia)) { porta(Azione.COPIA) }
         if (!ferma) Comando(Icone.sposta, stringResource(R.string.sposta)) { porta(Azione.SPOSTA) }
         if (!ferma && scelti.size == 1) Comando(Icone.matita, stringResource(R.string.rinomina)) { rinomina = scelti[0] }
-        if (p.voci.none { it.cartella && it.percorso in p.selezione }) {
+        if (p.voci.none { it.cartella && it.percorso in ultima[0] }) {
             Comando(Icone.condividi, stringResource(R.string.condividi)) { m.condividi(contesto, scelti) }
         }
         if (!ferma) Comando(Icone.cest, stringResource(R.string.elimina)) { if (m.usaCestino) m.elimina(scelti) else elimina = scelti }

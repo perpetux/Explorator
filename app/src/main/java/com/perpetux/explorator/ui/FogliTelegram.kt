@@ -145,7 +145,7 @@ fun FoglioChat(m: Modello) {
         LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(.8f).padding(top = 6.dp)) {
             items(chat, key = { it.percorso }) { l ->
                 Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.Button) { m.scegliChat = null; m.vai(p, l.percorso) }
+                    Modifier.fillMaxWidth().clickable(role = Role.Button) { m.scegliChat = null; m.vai(p, l.percorso, daFonti = true) }
                         .heightIn(min = 54.dp).padding(horizontal = 20.dp, vertical = 6.dp),
                     Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
                 ) {

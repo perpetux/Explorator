@@ -2,19 +2,29 @@ package com.perpetux.explorator.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -31,6 +41,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -38,11 +49,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -55,6 +65,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.perpetux.explorator.Modello
@@ -91,13 +102,14 @@ fun Marchio(misura: Dp) = Image(
 fun Modifier.destinazione(m: Modello, chiave: Any, cartella: String?): Modifier {
     DisposableEffect(chiave, cartella) { onDispose { m.bersagli.remove(chiave) } }
     return if (cartella == null || m.fonteDi(cartella).solaLettura) this
-    else onGloballyPositioned { m.bersagli[chiave] = it.boundsInRoot() to cartella }
+    else onGloballyPositioned { m.bersagli[chiave] = it to cartella }
 }
 
 @Composable
 fun Tasto(icona: ImageVector, nome: String, m: Modifier = Modifier, azione: () -> Unit) {
+    val tocco = remember { MutableInteractionSource() }
     Box(
-        m.size(48.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = azione)
+        m.size(48.dp).cede(tocco, PICCOLA).clip(RoundedCornerShape(14.dp)).clickable(tocco, LocalIndication.current, role = Role.Button, onClick = azione)
             .semantics { contentDescription = nome },
         Alignment.Center,
     ) { Icon(icona, null, Modifier.size(22.dp), tint = LocalColori.current.testo) }
@@ -143,7 +155,7 @@ fun Schermata(m: Modello, chiediNotifiche: () -> Unit) = CompositionLocalProvide
                 VistaPannello(m, m.pannelli[1], due, affiancati, fondo, Modifier.weight(1 - m.divisioneV))
             } else VistaPannello(m, m.pannelli[m.attivo], due, affiancati, fondo, alto)
 
-            val scelta = m.pannelli[m.attivo].selezione.isNotEmpty() && m.trascinamento == null
+            val scelta = m.pannelli[m.attivo].selezione.isNotEmpty() && m.inMano == null
             // La barra è fissa: il suo fondo arriva fino al bordo dello schermo.
             if (scelta || m.appunti != null || !affiancati) Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.safeDrawing).background(c.sfondo),
@@ -156,14 +168,34 @@ fun Schermata(m: Modello, chiediNotifiche: () -> Unit) = CompositionLocalProvide
                 AvvisoAggiornamento(m.aggiornatore)
                 if (lavori.isNotEmpty()) Trasferimento(m, lavori.size)
                 val p = m.pannelli[m.attivo]
-                if (scelta) BarraAzioni(m, p, due) else {
-                    // Con qualcosa da incollare si deve poter ancora cambiare pannello e fonte.
-                    if (m.appunti != null) BarraIncolla(m, p)
-                    if (!affiancati) BarraPannelli(m)
+                AnimatedContent(
+                    scelta, contentAlignment = Alignment.BottomCenter,
+                    // La barra delle azioni sale sopra le linguette e scende scoprendole.
+                    transitionSpec = {
+                        val passo = tween<IntOffset>(220, easing = Posa)
+                        val t = if (targetState) slideInVertically(passo) { it } togetherWith ExitTransition.KeepUntilTransitionsFinished
+                        else EnterTransition.None togetherWith slideOutVertically(passo) { it }
+                        t.targetContentZIndex = if (targetState) 1f else 0f
+                        t using SizeTransform { _, _ -> snap() }
+                    },
+                ) { azioni ->
+                    val esce = transition.targetState != EnterExitState.Visible
+                    // Mentre esce non risponde: i comandi varrebbero per una selezione che non c'è più.
+                    Column(
+                        Modifier.pointerInput(esce) {
+                            if (esce) awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+                        },
+                    ) {
+                        if (azioni) BarraAzioni(m, p, due) else {
+                            // Con qualcosa da incollare si deve poter ancora cambiare pannello e fonte.
+                            if (m.appunti != null) BarraIncolla(m, p)
+                            if (!affiancati) BarraPannelli(m)
+                        }
+                    }
                 }
             }
         }
-        m.trascinamento?.let { Fantasma(m) }
+        m.inMano?.let { key(it) { Mazzetto(m, it) } }
         AnimatedVisibility(
             m.impostazioni, enter = fadeIn(tween(160)) + slideInHorizontally(tween(220)) { it / 8 },
             exit = fadeOut(tween(120)) + slideOutHorizontally(tween(180)) { it / 8 },
@@ -180,25 +212,6 @@ fun Schermata(m: Modello, chiediNotifiche: () -> Unit) = CompositionLocalProvide
     FoglioChat(m)
     AvvisoPubblicita(m)
     Dialoghi(m)
-}
-
-@Composable
-private fun Fantasma(m: Modello) {
-    val c = LocalColori.current
-    val t = m.trascinamento ?: return
-    Box(
-        Modifier.graphicsLayer { translationX = m.dito.x - 46.dp.toPx(); translationY = m.dito.y - 100.dp.toPx() }
-            .rotate(3f).size(92.dp).shadow(14.dp, RoundedCornerShape(10.dp))
-            .border(3.dp, c.accento, RoundedCornerShape(10.dp)).background(c.superficie),
-    ) {
-        Anteprima(t.prima, Modifier.fillMaxSize())
-        if (t.percorsi.size > 1) Text(
-            "${t.percorsi.size}",
-            Modifier.align(Alignment.TopEnd).padding(7.dp).background(c.accento, RoundedCornerShape(6.dp))
-                .padding(horizontal = 7.dp, vertical = 1.dp),
-            color = c.suAccento, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
-        )
-    }
 }
 
 /** Divisorio dei pannelli affiancati: si trascina per ridimensionarli, si tocca per scambiarli. */
@@ -282,8 +295,9 @@ fun Progresso(f: Float, mod: Modifier = Modifier) {
 @Composable
 fun RowScope.Comando(icona: ImageVector, nome: String, azione: () -> Unit) {
     val c = LocalColori.current
+    val tocco = remember { MutableInteractionSource() }
     Column(
-        Modifier.weight(1f).heightIn(min = 62.dp).clickable(role = Role.Button, onClick = azione).padding(vertical = 8.dp),
+        Modifier.weight(1f).heightIn(min = 62.dp).cede(tocco, PICCOLA).clickable(tocco, LocalIndication.current, role = Role.Button, onClick = azione).padding(vertical = 8.dp),
         Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
         Icon(icona, null, Modifier.size(22.dp), tint = c.testo)

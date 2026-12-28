@@ -254,6 +254,26 @@ tocca('Copy')
 controlla('trascina su una linguetta', f'cmp {R}/arrivo/due.txt /sdcard/DCIM/Camera/due.txt && echo uguali', 'uguali')
 sh('rm /sdcard/DCIM/Camera/due.txt')
 
+# Le stesse cose con le animazioni accese, filmate: cartelle, scelta, ritorno a vuoto e calamita
+DP = int(re.findall(r'\d+', sh('wm density'))[-1]) / 160
+sh('settings put global animator_duration_scale 1')
+time.sleep(1)
+film = subprocess.Popen(['adb', 'shell', 'screenrecord --size 540x1200 --bit-rate 6000000 --time-limit 24 /sdcard/film.mp4'])
+time.sleep(1)
+tocca('Back')
+tocca('arrivo')
+lungo('uno.txt')
+a = trova('due.txt')
+sh(f'input draganddrop {a[0]} {a[1]} {a[0] + 200} {a[1] + int(150 * DP)} 1200')
+time.sleep(1)
+# Si lascia sopra la linguetta senza toccarla: deve bastare
+sh(f'input draganddrop {a[0]} {a[1]} {b[0]} {b[1] - int(55 * DP)} 1800')
+tocca('Copy')
+controlla('la linguetta attira', 'ls /sdcard/DCIM/Camera | grep -c txt', '2')
+film.wait()
+adb('pull', '/sdcard/film.mp4', f'{FOTO}/film-movimenti.mp4')
+sh('rm /sdcard/film.mp4 /sdcard/DCIM/Camera/*.txt; settings put global animator_duration_scale 0')
+
 # Preferiti, percorso, dettagli
 tocca('Menu')
 tocca('Add to favorites')
@@ -262,9 +282,12 @@ trova('Copy path')
 foto('31-percorso')
 tocca('prova')
 trova('partenza')
-for _ in range(3):
+# Downloads era stata aperta dalle fonti: da lì si torna alle fonti, non alla memoria del telefono
+for _ in range(2):
     tocca('Back')
 trova('Trash')
+esiti.append(True)
+print('OK  indietro torna alle fonti')
 foto('32-fonti')
 tocca('arrivo')
 lungo('rinominato.txt')
@@ -283,6 +306,8 @@ tocca('arrivo')
 lungo('enorme.bin')
 tocca('Copy')
 tocca('Back')
+tocca('Downloads')
+tocca('prova')
 tocca('partenza')
 tocca('Paste')
 trova('Retry')
@@ -426,8 +451,7 @@ if not disco or not volume:
     print('NO  scheda virtuale non montata', disco, sh('sm list-volumes all'))
 else:
     sh(f'echo scheda > /storage/{volume[2]}/scheda.txt')
-    for _ in range(4):
-        tocca('Back')
+    alle_fonti()
     time.sleep(2)
     foto('43-scheda')
     scheda = [x for x, _, _ in nodi() if re.search(r'SD|USB|Virtual|' + volume[2], x)]
@@ -455,8 +479,7 @@ esiti.append(True)
 print('OK  la cartella aperta resta aperta', flush=True)
 
 # Cestino
-for _ in range(4):
-    tocca('Back')
+alle_fonti()
 tocca('Trash')
 trova('interna')
 foto('35-cestino')

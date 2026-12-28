@@ -17,10 +17,13 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -74,11 +77,27 @@ class Avviso(val testo: String, val azione: Int? = null, val fai: () -> Unit = {
 
 data class Appunti(val azione: Azione, val percorsi: List<String>)
 
-class Trascinamento(val da: Pannello, val percorsi: List<String>, val prima: Voce)
+/** [prime] sono le voci che si vedono nel mazzetto, con il posto da cui partono se erano sullo schermo. */
+class Trascinamento(val da: Pannello, val percorsi: List<String>, val prime: List<Pair<Voce, Rect?>>)
+
+/** Una cartella su cui si può lasciare, e dove si trova. */
+class Meta(val chiave: Any, val posto: Rect, val cartella: String)
+
+enum class Fine { ATTENDE, CADE, TORNA }
+/** I file lasciati andare, finché si vedono: aspettano una risposta, cadono in [dove] o tornano al loro posto. */
+class Volo(val t: Trascinamento, val dove: Meta?, val fine: Fine)
+
+/** L'ultimo cambio di cartella: 1 si è entrati, -1 si è tornati indietro. */
+class Passaggio(val verso: Int)
 
 /** Un pannello; [cartella] nulla vuol dire schermata delle fonti. */
 class Pannello(val numero: Int) {
     var cartella by mutableStateOf<String?>(null)
+    /** La cartella aperta dalle fonti: da lì si torna alle fonti e non alla cartella sopra. */
+    var entrata: String? = null
+    var passaggio by mutableStateOf(Passaggio(0))
+    /** I file sullo schermo: da lì partono quelli trascinati insieme. */
+    val celle = HashMap<String, LayoutCoordinates>()
     var voci by mutableStateOf<List<Voce>>(emptyList())
     var carica by mutableStateOf(false)
     /** Messaggio sponsorizzato del canale aperto. */
@@ -203,13 +222,88 @@ class Modello(app: Application) : AndroidViewModel(app) {
     var trascinamento by mutableStateOf<Trascinamento?>(null)
     var dito by mutableStateOf(Offset.Zero)
     var rilascio by mutableStateOf<Pair<Trascinamento, String>?>(null)
+    var volo by mutableStateOf<Volo?>(null)
+        private set
+    /** I file trascinati, anche mentre cadono o tornano al loro posto. */
+    val inMano get() = trascinamento ?: volo?.t
+    /** La linguetta dell'altro pannello attira i file che le passano vicino. */
+    var tiro by mutableStateOf(Tiro())
+        private set
+    var calamita: Rect? = null
+        private set
+    val presa by derivedStateOf { tiro.presa }
+    /** Dove sono appena arrivati dei file. */
+    var arrivati by mutableStateOf<String?>(null)
+        private set
+
     /** Cartelle su cui si può lasciare; vince la più piccola sotto il dito. */
-    val bersagli = HashMap<Any, Pair<Rect, String>>()
-    /** Vero se il dito è sul pannello [p] o sulla sua linguetta. */
-    fun suDiSe(p: Pannello) = listOf("pannello${p.numero}", "linguetta${p.numero}").any { bersagli[it]?.first?.contains(dito) == true }
-    val bersaglio: String?
-        get() = bersagli.values.filter { it.first.contains(dito) }
-            .minByOrNull { it.first.width * it.first.height }?.second
+    val bersagli = HashMap<Any, Pair<LayoutCoordinates, String>>()
+    private fun mete() = bersagli.mapNotNull { (k, v) -> if (v.first.isAttached) Meta(k, v.first.boundsInRoot(), v.second) else null }
+    var meta by mutableStateOf<Meta?>(null)
+        private set
+    val bersaglio by derivedStateOf { if (trascinamento == null && volo?.dove == null) null else meta?.cartella }
+
+    fun prendi(p: Pannello, v: Voce) {
+        volo = null
+        tiro = Tiro()
+        // Prima la voce toccata: è quella che si vede sotto il dito.
+        val percorsi = listOf(v.percorso) + (p.selezione - v.percorso)
+        val voci = if (percorsi.size == 1) emptyMap() else p.voci.associateBy { it.percorso }
+        val altre = percorsi.drop(1).mapNotNull { voci[it] }.sortedByDescending { it.percorso in p.celle }.take(2)
+        trascinamento = Trascinamento(p, percorsi, (listOf(v) + altre).map { it to p.celle[it.percorso]?.takeIf { c -> c.isAttached }?.boundsInRoot() })
+    }
+
+    /** Segue il dito; vero quando la linguetta ha appena agganciato i file. */
+    fun muovi(dove: Offset, dp: Float): Boolean {
+        dito = dove
+        val t = trascinamento ?: return false
+        val tutte = mete()
+        val linguetta = tutte.firstOrNull { it.chiave == "linguetta${1 - t.da.numero}" }
+        // Le cartelle passano sotto la barra: lì contano solo le linguette.
+        val sotto = tutte.filter { dove in it.posto && !(linguetta != null && it.chiave is Pair<*, *> && dove.y > linguetta.posto.top - 8 * dp) }
+            .minByOrNull { it.posto.width * it.posto.height }
+        calamita = linguetta?.posto
+        val prima = presa
+        tiro = if (linguetta == null) Tiro() else calamita(dove, linguetta.posto, prima, sotto?.chiave is Pair<*, *>, dp)
+        meta = if (tiro.presa) linguetta else sotto
+        return tiro.presa && !prima
+    }
+
+    fun lascia() {
+        val t = trascinamento ?: return
+        val dove = meta
+        val suDiSe = dove?.chiave == "pannello${t.da.numero}" || dove?.chiave == "linguetta${t.da.numero}"
+        if (dove == null || suDiSe || dove.cartella in t.percorsi || t.percorsi.all { File(it).parent == dove.cartella }) return riporta()
+        val azione = when {
+            // Da una fonte che non si può modificare si può solo copiare: niente da chiedere.
+            fonteDi(t.percorsi[0]).solaLettura || alRilascio == 1 -> Azione.COPIA
+            alRilascio == 2 -> Azione.SPOSTA
+            else -> null
+        }
+        volo = Volo(t, dove, if (azione == null) Fine.ATTENDE else Fine.CADE)
+        trascinamento = null
+        if (azione == null) rilascio = t to dove.cartella else chiedi(azione, t.percorsi, dove.cartella)
+    }
+
+    fun riporta() {
+        volo = trascinamento?.let { Volo(it, null, Fine.TORNA) }
+        trascinamento = null
+        tiro = Tiro()
+    }
+
+    /** Risposta a «copia o sposta?»; nulla se si è annullato. */
+    fun rispondi(azione: Azione?) {
+        val (t, dove) = rilascio ?: return
+        rilascio = null
+        volo = volo?.let { Volo(t, it.dove, if (azione == null) Fine.TORNA else Fine.CADE) }
+        if (azione != null) chiedi(azione, t.percorsi, dove)
+    }
+
+    fun posato(v: Volo) {
+        if (volo !== v) return
+        volo = null
+        tiro = Tiro()
+    }
 
     private val smetti = osservaVolumi(app) { viewModelScope.launch { aggiornaLuoghi(); aggiorna() } }
     override fun onCleared() = smetti()
@@ -235,6 +329,11 @@ class Modello(app: Application) : AndroidViewModel(app) {
                     messaggi.tryEmit(Avviso(plurale(R.plurals.nel_cestino, buttati.size), R.string.annulla_azione) { ripristina(buttati) })
                 }
                 val r = f.richiesta
+                if (!f.annullata && f.esito.errori.isEmpty() && (r.azione == Azione.COPIA || r.azione == Azione.SPOSTA)) launch {
+                    arrivati = r.cartella
+                    delay(1500)
+                    arrivati = null
+                }
                 // Di ciò che arriva da altre app dice già la notifica; i file scaricati solo per aprirli non sono una copia da annunciare.
                 if (r.origine !is FonteCondivisa && r.origine !is FonteLink && !r.cartella.startsWith(provvisori.path) && (r.azione == Azione.COPIA || r.azione == Azione.SPOSTA) && !f.annullata && f.esito.errori.isEmpty() && r.conflitto != Conflitto.SALTA) {
                     val quanti = plurale(if (r.azione == Azione.COPIA) R.plurals.copiati else R.plurals.spostati, senzaAnnidati(r.percorsi).size)
@@ -263,7 +362,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
                 svuotaVecchi()
                 withContext(Dispatchers.IO) { provvisori.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 86_400_000 }?.forEach { it.deleteRecursively() } }
                 if (riapri) for (p in pannelli) pref.getString("cartella${p.numero}", null)
-                    ?.takeIf { if (diTelegram(it)) collegato else File(it).isDirectory }?.let { vai(p, it) }
+                    ?.takeIf { if (diTelegram(it)) collegato else File(it).isDirectory }?.let { p.entrata = pref.getString("entrata${p.numero}", null); vai(p, it) }
             } else aggiorna()
             apriRichiesta()
         }
@@ -345,13 +444,16 @@ class Modello(app: Application) : AndroidViewModel(app) {
         return generateSequence(cartella) { File(it).parent.takeIf { _ -> it != radice } }.toList().reversed()
     }
 
-    fun vai(p: Pannello, cartella: String?) {
+    /** [daFonti]: aperta dall'elenco delle fonti, che è dove si torna. */
+    fun vai(p: Pannello, cartella: String?, daFonti: Boolean = false) {
+        p.passaggio = Passaggio(verso(p.cartella, cartella))
+        p.entrata = if (daFonti) cartella else p.entrata?.takeIf { cartella != null && "$cartella/".startsWith("$it/") }
         p.selezione = emptySet()
         p.cerca = null
         p.voci = emptyList()
         p.annuncio = null
         p.cartella = cartella
-        pref.edit().putString("cartella${p.numero}", cartella).apply()
+        pref.edit().putString("cartella${p.numero}", cartella).putString("entrata${p.numero}", p.entrata).apply()
         if (cartella != null) {
             leggiVista(p, cartella)
         }
@@ -396,6 +498,8 @@ class Modello(app: Application) : AndroidViewModel(app) {
 
     fun scambia() {
         val (a, b) = pannelli.map { it.cartella }
+        val (x, y) = pannelli
+        x.entrata = y.entrata.also { y.entrata = x.entrata }
         vai(pannelli[0], b)
         vai(pannelli[1], a)
     }
@@ -607,17 +711,10 @@ class Modello(app: Application) : AndroidViewModel(app) {
 
     fun su(p: Pannello) {
         val c = p.cartella ?: return
-        vai(p, if (volume(c)?.percorso == c) null else File(c).parent)
+        vai(p, sopra(c, p.entrata, volume(c)?.percorso))
     }
 
     // Operazioni
-    fun rilascia(t: Trascinamento, dove: String) = when {
-        // Da una fonte che non si può modificare si può solo copiare: niente da chiedere.
-        fonteDi(t.percorsi[0]).solaLettura || alRilascio == 1 -> chiedi(Azione.COPIA, t.percorsi, dove)
-        alRilascio == 2 -> chiedi(Azione.SPOSTA, t.percorsi, dove)
-        else -> rilascio = t to dove
-    }
-
     fun chiedi(azione: Azione, percorsi: List<String>, cartella: String) {
         val da = fonteDi(percorsi.firstOrNull() ?: return)
         val a = fonteDi(cartella)
@@ -694,7 +791,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
         }
         if (preferiti.any { it.spostato() != it }) salvaPreferiti(preferiti.map { it.spostato() })
         appunti = appunti?.let { a -> a.copy(percorsi = a.percorsi.map { it.spostato() }) }
-        for (p in pannelli) p.cartella?.let { if (it.spostato() != it) vai(p, it.spostato()) }
+        for (p in pannelli) p.cartella?.let { if (it.spostato() != it) { p.entrata = p.entrata?.spostato(); vai(p, it.spostato()) } }
     }
 
     fun esciTelegram() = tenta { telegram.telegram.esci() }
