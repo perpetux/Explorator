@@ -70,6 +70,10 @@ class Motori(private val c: Context) {
     private var pronti = false
     private var galleria: Deferred<Boolean>? = null
 
+    /** Valgono solo se più nuove di quelle della build. */
+    private val numeroRegole get() = pref.getInt(REGOLE, 0).takeIf { it > Regole.INCLUSE && File(base, "regole-$it").isDirectory } ?: Regole.INCLUSE
+    private val regole get() = numeroRegole.let { if (it > Regole.INCLUSE) File(base, "regole-$it") else script }
+
     val disponibili get() = File(lib, "libpython.so").exists()
     private val versioneYt: String? get() = pref.getString(YT, null)?.takeIf { File(base, "yt-dlp-$it").isFile }
     private val versioneGalleria: String? get() = pref.getString(GALLERIA, null)?.takeIf { File(base, "gallery-dl-$it").isDirectory }
@@ -89,7 +93,7 @@ class Motori(private val c: Context) {
                 c.resources.openRawResource(com.yausername.youtubedl_android.R.raw.ytdlp).use { i -> File(d, "yt-dlp").outputStream().use { i.copyTo(it) } }
             }
             // Avanzi delle versioni precedenti: adesso nessuno li sta usando.
-            val buoni = setOfNotNull(python.name, script.name, versioneYt?.let { "yt-dlp-$it" }, versioneGalleria?.let { "gallery-dl-$it" })
+            val buoni = setOfNotNull(python.name, script.name, versioneYt?.let { "yt-dlp-$it" }, versioneGalleria?.let { "gallery-dl-$it" }, regole.name)
             base.listFiles()?.filter { it.name !in buoni }?.forEach { it.deleteRecursively() }
             pronti = true
         }
@@ -97,24 +101,25 @@ class Motori(private val c: Context) {
 
     /** Ciò che resta di un'estrazione interrotta non deve sembrare completo. */
     private fun estrai(arrivo: File, fai: (File) -> Unit) {
+        arrivo.deleteRecursively()
         val t = File(base, arrivo.name + ".nuovo").apply { deleteRecursively(); mkdirs() }
         try { fai(t) } catch (e: Exception) { throw IOException(arrivo.name, e) }
         if (!t.renameTo(arrivo)) throw IOException(arrivo.name)
     }
 
-    suspend fun scriptInstagram(): String { prepara(); return File(script, "instagram.js").readText() }
+    suspend fun scriptInstagram(): String { prepara(); return File(regole, "instagram.js").readText() }
 
     /** Esegue ponte.py; [riga] riceve ogni riga, l'ultima è il risultato. Interrompere la coroutine chiude il programma. */
     suspend fun esegui(vararg argomenti: String, riga: (JSONObject) -> Unit = {}): JSONObject {
         prepara()
-        return lancia(versioneYt?.let { File(base, "yt-dlp-$it") }, versioneGalleria?.let { File(base, "gallery-dl-$it") }, argomenti.asList(), riga)
+        return lancia(versioneYt?.let { File(base, "yt-dlp-$it") }, versioneGalleria?.let { File(base, "gallery-dl-$it") }, argomenti.asList(), regole, riga)
     }
 
-    private suspend fun lancia(yt: File?, galleria: File?, argomenti: List<String>, riga: (JSONObject) -> Unit = {}): JSONObject = withContext(Dispatchers.IO) {
+    private suspend fun lancia(yt: File?, galleria: File?, argomenti: List<String>, regole: File = this.regole, riga: (JSONObject) -> Unit = {}): JSONObject = withContext(Dispatchers.IO) {
         val usr = File(python, "usr").path
         val certificati = "$usr/etc/tls/cert.pem"
         val percorsi = listOf(yt ?: File(script, "yt-dlp")) + galleria?.listFiles().orEmpty().sorted() + File(script, "ripiego")
-        val p = ProcessBuilder(listOf(File(lib, "libpython.so").path, File(script, "ponte.py").path) + argomenti)
+        val p = ProcessBuilder(listOf(File(lib, "libpython.so").path, File(regole, "ponte.py").path) + argomenti)
             .directory(script).redirectError(File(c.cacheDir, "motori.log")).apply {
                 environment().putAll(
                     mapOf(
@@ -145,6 +150,7 @@ class Motori(private val c: Context) {
         prepara()
         if (ora() - pref.getLong(QUANDO, 0) < GIORNO && versioneYt != null && versioneGalleria != null) return
         aggiornaGalleria()
+        aggiornaRegole()
         aggiornaYt()
     }
 
@@ -153,8 +159,21 @@ class Motori(private val c: Context) {
         val arrivata = synchronized(this) { galleria }?.takeIf { it.isActive }?.await() == true
         if (ora() - pref.getLong(QUANDO, 0) < ORA) return arrivata
         val g = aggiornaGalleria()
-        return aggiornaYt() or g.await() or arrivata
+        return aggiornaRegole() or aggiornaYt() or g.await() or arrivata
     }
+
+    private suspend fun aggiornaRegole(): Boolean = aggiornamento.withLock {
+        prova {
+            val r = leggiRegole(prendi("$NOSTRE/regole.json"), String(prendi("$NOSTRE/regole.firma")))
+            if (r.numero <= numeroRegole) return@prova false
+            val d = File(base, "regole-${r.numero}")
+            withContext(Dispatchers.IO) { estrai(d) { x -> for ((n, t) in r.file) File(x, n).writeText(t) } }
+            if (runCatching { lancia(null, null, listOf("versioni", "yt"), d) }.isFailure) { d.deleteRecursively(); return@prova false }
+            pref.edit().putInt(REGOLE, r.numero).commit()
+        }
+    }
+
+    private suspend fun prendi(u: String) = withContext(Dispatchers.IO) { apri(u).inputStream.use { it.readBytes() } }
 
     private suspend fun aggiornaYt(): Boolean = aggiornamento.withLock {
         prova {
@@ -216,6 +235,8 @@ class Motori(private val c: Context) {
     private companion object {
         const val YT = "yt"
         const val GALLERIA = "galleria"
+        const val REGOLE = "regole"
+        const val NOSTRE = "https://github.com/perpetux/Explorator/releases/download/regole"
         const val QUANDO = "quando"
         const val ORA = 3_600_000L
         const val GIORNO = 24 * ORA

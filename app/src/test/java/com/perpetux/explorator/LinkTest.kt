@@ -4,6 +4,7 @@ import com.perpetux.explorator.link.Come
 import com.perpetux.explorator.link.Rifiutato
 import com.perpetux.explorator.link.conPausa
 import com.perpetux.explorator.link.leggiPyPI
+import com.perpetux.explorator.link.leggiRegole
 import com.perpetux.explorator.link.leggiRilascio
 import com.perpetux.explorator.link.leggiTrovato
 import com.perpetux.explorator.link.linkNel
@@ -150,6 +151,28 @@ class LinkTest {
         assertThrows(IOException::class.java) { leggiRilascio(f("https://github.com/yt-dlp/yt-dlp/releases/download/1/yt-dlp", "")) }
         val p = JSONObject("""{"info":{"version":"2"},"urls":[{"filename":"a-2-py3-none-any.whl","url":"https://e.com/a","digests":{"sha256":"c"}}]}""")
         assertThrows(IOException::class.java) { leggiPyPI(p) }
+    }
+
+    @Test fun regoleSoloFirmate() {
+        val k = java.security.KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
+        val b = java.util.Base64.getEncoder()
+        val pubblica = b.encodeToString(k.public.encoded)
+        fun firma(t: String) = java.security.Signature.getInstance("SHA256withECDSA").run { initSign(k.private); update(t.toByteArray()); b.encodeToString(sign()) }
+        fun testo(p: Int, vararg n: String) = JSONObject().put("numero", 5).put("protocollo", p).put("file", JSONObject(n.associateWith { "x" })).toString()
+        val buono = testo(1, "ponte.py", "android_extractor.py", "instagram.js")
+        assertEquals(5, leggiRegole(buono.toByteArray(), firma(buono) + "\n", pubblica).numero)
+        fun no(t: String, f: String, c: String = pubblica) { assertThrows(IOException::class.java) { leggiRegole(t.toByteArray(), f, c) } }
+        no("$buono ", firma(buono)); no(buono, "???"); no(buono, "")
+        no(buono, firma(buono), com.perpetux.explorator.link.Regole.CHIAVE)
+        testo(2, "ponte.py", "android_extractor.py", "instagram.js").let { no(it, firma(it)) }
+        testo(1, "ponte.py", "android_extractor.py", "../x").let { no(it, firma(it)) }
+    }
+
+    /** Se REGOLE indica una cartella, controlla con la chiave dell'app ciò che ha firmato lo strumento. */
+    @Test fun regoleVere() {
+        val d = java.io.File(System.getenv("REGOLE") ?: return)
+        assertTrue(leggiRegole(java.io.File(d, "regole.json").readBytes(), java.io.File(d, "regole.firma").readText()).numero >= 1)
+        println("regole vere verificate")
     }
 
     @Test fun pausaFermaERiprende() = runBlocking {
