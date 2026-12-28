@@ -103,7 +103,7 @@ class Motori(private val c: Context) {
     private fun estrai(arrivo: File, fai: (File) -> Unit) {
         arrivo.deleteRecursively()
         val t = File(base, arrivo.name + ".nuovo").apply { deleteRecursively(); mkdirs() }
-        try { fai(t) } catch (e: Exception) { throw IOException(arrivo.name, e) }
+        try { fai(t) } catch (e: Exception) { throw IOException(arrivo.name, e) } catch (e: LinkageError) { throw IOException(arrivo.name, e) }
         if (!t.renameTo(arrivo)) throw IOException(arrivo.name)
     }
 

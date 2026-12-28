@@ -88,9 +88,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: |
-            python3 prove/emulatore.py emulatore.apk schermate
-            python3 prove/link.py emulatore.apk schermate
-            python3 prove/telegram.py app/build/outputs/apk/prova/app-x86_64-prova.apk schermate
+            E=0; python3 prove/emulatore.py emulatore.apk schermate || E=1; python3 prove/link.py emulatore.apk schermate || E=1; python3 prove/telegram.py app/build/outputs/apk/prova/app-x86_64-prova.apk schermate || E=1; exit $E
 
       - uses: actions/upload-artifact@v4
         if: always()
