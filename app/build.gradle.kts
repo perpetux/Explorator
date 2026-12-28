@@ -19,9 +19,24 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "regole.pro")
+        }
+        // Come quella vera, ma con un Telegram finto: serve a provare i canali senza un account.
+        create("prova") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".prova"
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
+    sourceSets {
+        for (x in listOf("debug", "release")) getByName(x).java.srcDir("src/vera/java")
+    }
+    // TDLib pesa 16 MB per ogni tipo di processore: un APK per ciascuno.
+    splits { abi { isEnable = true; reset(); include("arm64-v8a", "x86_64"); isUniversalApk = false } }
+    // Python è un programma: deve stare su disco, non dentro l'APK.
+    packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/libpython.zip.so" } }
+    // La chiave di Telegram c'è solo nelle build di GitHub.
+    if (file("src/main/cpp/chiave.c").exists()) externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -40,6 +55,10 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-video:2.7.0")
+    // Python, QuickJS e yt-dlp per scaricare da link (GPL-3.0). Il resto della libreria non serve.
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1@aar")
+    implementation("io.github.junkfood02.youtubedl-android:common:0.18.1")
+    testImplementation("org.json:json:20240303")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }

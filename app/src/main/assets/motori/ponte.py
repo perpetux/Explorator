@@ -1,0 +1,166 @@
+"""Collega Explorator all'estrattore di UniDown (android_extractor.py, usato senza modifiche).
+
+ponte.py versioni | analizza LINK | instagram LINK FILE | scarica FILE
+Ogni riga scritta sull'uscita è un oggetto JSON; tutto il resto va sull'uscita degli errori.
+"""
+import json
+import os
+import sys
+import time
+
+uscita = sys.stdout
+sys.stdout = sys.stderr
+
+
+def di(oggetto):
+    uscita.write(json.dumps(oggetto) + "\n")
+    uscita.flush()
+
+
+def prepara_ytdlp():
+    """YouTube richiede un motore JavaScript: l'estrattore non lo sa, lo si aggiunge a ogni uso di yt-dlp."""
+    import yt_dlp
+
+    js = os.environ.get("EXPLORATOR_JS")
+    originale = yt_dlp.YoutubeDL.__init__
+
+    def nuovo(self, params=None, *a, **k):
+        params = dict(params or {})
+        params.setdefault("cachedir", False)
+        if js:
+            params.setdefault("js_runtimes", {"quickjs": {"path": js}})
+        originale(self, params, *a, **k)
+
+    yt_dlp.YoutubeDL.__init__ = nuovo
+    return yt_dlp
+
+
+def scegli(formati, altezza, audio):
+    """Il migliore entro [altezza]; i formati arrivano già ordinati dal migliore."""
+    if audio:
+        solo = [f for f in formati if f["category"] == "audio"]
+        return next((f for f in solo if f["ext"] == "m4a"), solo[0] if solo else None)
+    video = [f for f in formati if f["category"] == "video_audio"]
+    entro = [f for f in video if (f["height"] or 0) <= altezza] if altezza else video
+    return entro[0] if entro else video[-1] if video else None
+
+
+def analizza(link):
+    import android_extractor
+
+    yt_dlp = prepara_ytdlp()
+    r = json.loads(android_extractor.analyze_url_json(link))
+    dati = r.get("data") or {}
+    if not r.get("ok") or dati.get("is_collection") or dati.get("formats"):
+        return r
+    # Riconosciuto ma senza formati: può essere un'immagine, o un sito che non dichiara i codec.
+    try:
+        altro = android_extractor._try_gallery_dl(link)
+        if altro:
+            return {"ok": True, "data": altro}
+    except Exception as e:
+        print("gallery-dl", repr(e))
+    try:
+        with yt_dlp.YoutubeDL({"quiet": True, "noplaylist": True, "format": "b/bv*/ba"}) as y:
+            i = y.extract_info(link, download=False)
+        if i and i.get("url"):
+            dati["formats"] = [android_extractor._build_format_entry(
+                format_id=i["format_id"], ext=i.get("ext") or "mp4", quality_label="", category="original",
+                filesize_bytes=i.get("filesize"), media_url=i["url"],
+            )]
+            return r
+    except Exception as e:
+        print("yt-dlp", repr(e))
+    return {"ok": False, "fallback_direct": True, "error": "nessun formato"}
+
+
+def scarica(r):
+    import android_extractor
+
+    yt_dlp = prepara_ytdlp()
+    formato, unione, estensione = r.get("formato"), r.get("unione"), r.get("estensione")
+    if not formato:
+        dati = android_extractor._try_ytdlp(r["link"], allow_generic=True)
+        f = scegli((dati or {}).get("formats") or [], r.get("altezza"), r.get("audio"))
+        if f is None:
+            raise RuntimeError("nessun formato adatto")
+        formato, unione, estensione = f["format_id"], f["mux_format"], f["ext"]
+    # Separati da virgola: video e audio restano due file, li unisce Android.
+    parti = formato.split("+") if unione else [formato]
+    fatti, finiti, ultimo = {}, [], 0.0
+
+    def avanza(d):
+        nonlocal ultimo
+        nome = d.get("filename") or ""
+        fatti[nome] = d.get("downloaded_bytes") or d.get("total_bytes") or fatti.get(nome, 0)
+        if d["status"] == "finished":
+            finiti.append(nome)
+        ora = time.monotonic()
+        if ora - ultimo > 0.3 or d["status"] == "finished":
+            ultimo = ora
+            di({"fatti": sum(fatti.values())})
+
+    opzioni = {
+        "format": ",".join(parti),
+        "outtmpl": {"default": os.path.join(r["cartella"], "%(format_id)s.%(ext)s")},
+        "restrictfilenames": True,
+        "noplaylist": True,
+        "quiet": True,
+        "noprogress": True,
+        "continuedl": True,
+        "concurrent_fragment_downloads": 4,
+        "retries": 10,
+        "fragment_retries": 10,
+        "retry_sleep_functions": {"http": lambda n: min(2**n, 20), "fragment": lambda n: min(2**n, 20)},
+        "socket_timeout": 20,
+        "fixup": "never",
+        "progress_hooks": [avanza],
+    }
+    with yt_dlp.YoutubeDL(opzioni) as y:
+        y.extract_info(r["link"], download=True)
+    if len(set(finiti)) != len(parti):
+        raise RuntimeError("file mancante")
+    di({"file": list(dict.fromkeys(finiti)), "unione": unione, "estensione": estensione})
+
+
+def versioni():
+    r = {}
+    for nome, modulo in (("yt-dlp", "yt_dlp.version"), ("gallery-dl", "gallery_dl.version")):
+        try:
+            r[nome] = str(__import__(modulo, fromlist=["__version__"]).__version__)
+        except Exception as e:
+            r[nome] = None
+            print(nome, repr(e))
+    return r
+
+
+def main():
+    comando, resto = sys.argv[1], sys.argv[2:]
+    if comando == "versioni":
+        # Un pacchetto rovinato può avere una versione e non partire.
+        if "yt" in resto:
+            prepara_ytdlp().YoutubeDL({"quiet": True}).close()
+        if "gallery" in resto:
+            import gallery_dl.extractor
+            import gallery_dl.job  # noqa: F401
+
+            gallery_dl.extractor.find("https://imgur.com/a/abcdefg")
+        di(versioni())
+    elif comando == "scarica":
+        with open(resto[0], encoding="utf-8") as f:
+            scarica(json.load(f))
+    elif comando == "analizza":
+        di(analizza(resto[0]))
+    elif comando == "instagram":
+        import android_extractor
+
+        with open(resto[1], encoding="utf-8") as f:
+            di(json.loads(android_extractor.parse_instagram_webview_payload_json(resto[0], f.read())))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:
+        di({"errore": str(e) or repr(e)})
+        sys.exit(1)

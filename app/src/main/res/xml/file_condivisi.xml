@@ -3,4 +3,5 @@
     <root-path name="volumi" path="storage/" />
     <root-path name="usb" path="mnt/media_rw/" />
     <cache-path name="aggiornamento" path="aggiornamento/" />
+    <cache-path name="aperti" path="aperti/" />
 </paths>

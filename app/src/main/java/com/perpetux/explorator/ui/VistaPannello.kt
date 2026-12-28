@@ -25,6 +25,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -65,6 +66,8 @@ import com.perpetux.explorator.Trascinamento
 import com.perpetux.explorator.fotocamera
 import com.perpetux.explorator.locale.Cestino
 import com.perpetux.explorator.nucleo.Voce
+import com.perpetux.explorator.telegram.Miniatura
+import com.perpetux.explorator.telegram.diTelegram
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -123,6 +126,7 @@ fun VistaPannello(m: Modello, p: Pannello, due: Boolean, affiancati: Boolean, fo
                 if (p.carica) CircularProgressIndicator(Modifier.align(Alignment.Center), color = c.segno)
                 if (vuoto != null) Text(stringResource(vuoto), Modifier.align(Alignment.Center), color = c.secondario)
                 if (p.voci.isNotEmpty()) Voci(m, p, cartella, fondo)
+                if (p.arriva && !p.carica) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = c.segno, trackColor = c.sfondo)
             }
         }
     }
@@ -130,7 +134,7 @@ fun VistaPannello(m: Modello, p: Pannello, due: Boolean, affiancati: Boolean, fo
 
 /** Nella griglia le cartelle sono tessere basse e larghe, i file quadrati: due misure sulla stessa griglia. */
 @Composable
-fun GrigliaVoci(voci: List<Voce>, griglia: Boolean, misura: Int, stato: LazyGridState, fondo: Dp, cella: @Composable (Voce) -> Unit) = BoxWithConstraints {
+fun GrigliaVoci(voci: List<Voce>, griglia: Boolean, misura: Int, stato: LazyGridState, fondo: Dp, coda: (@Composable () -> Unit)? = null, cella: @Composable (Voce) -> Unit) = BoxWithConstraints {
     val perFile = (maxWidth / listOf(84.dp, 112.dp, 160.dp)[misura]).toInt().coerceAtLeast(2)
     val perCartella = (maxWidth / 165.dp).toInt().coerceAtLeast(1)
     val spazio = if (griglia) 6.dp else 0.dp
@@ -151,6 +155,7 @@ fun GrigliaVoci(voci: List<Voce>, griglia: Boolean, misura: Int, stato: LazyGrid
         parte(cartelle)
         if (griglia && cartelle.isNotEmpty() && file.isNotEmpty()) item("confine", span = { GridItemSpan(maxLineSpan) }) {}
         parte(file)
+        if (coda != null) item("coda", span = { GridItemSpan(maxLineSpan) }) { coda() }
     }
 }
 
@@ -158,7 +163,9 @@ fun GrigliaVoci(voci: List<Voce>, griglia: Boolean, misura: Int, stato: LazyGrid
 private fun Voci(m: Modello, p: Pannello, cartella: String, fondo: Dp) {
     // Tra le foto della fotocamera i nomi sono solo date e numeri: lì si vedono solo le immagini.
     val nomi = m.nomiFotocamera || !fotocamera(cartella) || !p.cerca.isNullOrBlank() || !m.anteprime
-    GrigliaVoci(p.voci, p.griglia, m.misura, p.scorrimento(cartella), fondo) { v ->
+    // Dopo l'ultimo file, e non in mezzo ai risultati di una ricerca o mentre l'elenco cresce.
+    val annuncio = p.annuncio?.takeIf { !p.arriva && p.cerca.isNullOrBlank() }
+    GrigliaVoci(p.voci, p.griglia, m.misura, p.scorrimento(cartella), fondo, annuncio?.let { { VistaAnnuncio(m, it, fondo) } }) { v ->
         VistaVoce(v, p.griglia, v.percorso in p.selezione, nomi, evidenzia(m, v), Modifier.gesti(m, p, v)) { sotto(m, p, v, it) }
     }
 }
@@ -252,18 +259,21 @@ private fun Riga(v: Voce, scelto: Boolean, sopra: Boolean, gesti: Modifier, sott
 
 @Composable
 private fun sotto(m: Modello, p: Pannello, v: Voce, breve: Boolean): String =
-    if (!p.cerca.isNullOrBlank()) File(v.percorso).parent.orEmpty().removePrefix(p.cartella.orEmpty()).ifEmpty { "/" } else descrizione(v, m.nascosti, breve)
+    if (!p.cerca.isNullOrBlank()) m.leggibile(File(v.percorso).parent.orEmpty()).removePrefix(m.leggibile(p.cartella.orEmpty())).ifEmpty { "/" }
+    else descrizione(v, m.nascosti, breve, if (diTelegram(v.percorso)) m.telegram::quanti else null)
 
-/** Peso e data di un file, contenuto e data di una cartella. */
+/** Peso e data di un file, contenuto e data di una cartella; [quanti] li conta se la cartella non è sul telefono. */
 @Composable
-fun descrizione(v: Voce, nascosti: Boolean, breve: Boolean): String {
+fun descrizione(v: Voce, nascosti: Boolean, breve: Boolean, quanti: ((String) -> Int)? = null): String {
     val contesto = LocalContext.current
     val data = remember(v.data) {
         if (v.data <= 0) "–" else DateUtils.formatDateTime(contesto, v.data, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH)
     }
-    if (!v.cartella) return Formatter.formatShortFileSize(contesto, v.dimensione) + " · " + data
+    if (!v.cartella) return Formatter.formatShortFileSize(contesto, maxOf(0, v.dimensione)) + " · " + data
     val n by produceState(-1, v, nascosti) {
-        value = withContext(Dispatchers.IO) { File(v.percorso).list()?.count { it != Cestino.NOME && (nascosti || !it.startsWith(".")) } ?: -1 }
+        value = withContext(Dispatchers.IO) {
+            if (quanti != null) quanti(v.percorso) else File(v.percorso).list()?.count { it != Cestino.NOME && (nascosti || !it.startsWith(".")) } ?: -1
+        }
     }
     return if (n < 0) data else contesto.resources.getQuantityString(R.plurals.elementi, n, n) + if (breve) "" else " · $data"
 }
@@ -359,7 +369,7 @@ fun Anteprima(v: Voce, mod: Modifier) {
     if (LocalAnteprime.current && (foto(v) || pdf(v))) SubcomposeAsyncImage(
         remember(v) {
             // Il primo fotogramma di un video è spesso nero, e senza OPTION_CLOSEST Android torna a quello.
-            ImageRequest.Builder(contesto).data(File(v.percorso)).videoFramePercent(.15)
+            ImageRequest.Builder(contesto).data(if (diTelegram(v.percorso)) Miniatura(v.percorso) else File(v.percorso)).videoFramePercent(.15)
                 .videoFrameOption(MediaMetadataRetriever.OPTION_CLOSEST).build()
         },
         v.nome, mod, contentScale = ContentScale.Crop,
@@ -403,7 +413,7 @@ private fun Testata(m: Modello, p: Pannello, cartella: String, vivo: Boolean, af
         ) {
             Percorso(m, p, cartella, percorso) { percorso = false }
             Text(
-                if (radice) volume!!.nome else File(cartella).name, color = if (vivo) c.testo else c.secondario, fontFamily = Titoli,
+                m.nome(cartella), color = if (vivo) c.testo else c.secondario, fontFamily = Titoli,
                 fontWeight = FontWeight(680), fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             val genitore = File(cartella).parent.orEmpty()
@@ -411,7 +421,7 @@ private fun Testata(m: Modello, p: Pannello, cartella: String, vivo: Boolean, af
                 when {
                     p.selezione.isNotEmpty() -> m.plurale(R.plurals.selezionati, p.selezione.size)
                     radice || volume == null -> m.plurale(R.plurals.elementi, p.voci.size)
-                    else -> volume.nome + genitore.removePrefix(volume.percorso)
+                    else -> m.leggibile(genitore)
                 },
                 color = if (vivo) c.segno else c.secondario, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.StartEllipsis,
             )
@@ -441,12 +451,12 @@ private fun Percorso(m: Modello, p: Pannello, cartella: String, aperto: Boolean,
     DropdownMenu(aperto, chiudi, shape = RoundedCornerShape(16.dp), containerColor = c.superficie) {
         m.antenati(cartella).forEachIndexed { i, x ->
             DropdownMenuItem(
-                { Text(if (i == 0) m.leggibile(x) else File(x).name, color = if (x == cartella) c.segno else c.testo, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
+                { Text(m.nome(x), color = if (x == cartella) c.segno else c.testo, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
                 { chiudi(); if (x != cartella) m.vai(p, x) }, Modifier.padding(start = (i.coerceAtMost(6) * 10).dp),
                 leadingIcon = { Icon(if (i == 0) m.volume(x)?.icona ?: Icone.cart else Icone.cart, null, Modifier.size(20.dp), tint = c.segno) },
             )
         }
-        DropdownMenuItem(
+        if (!diTelegram(cartella)) DropdownMenuItem(
             { Text(stringResource(R.string.copia_percorso), color = c.testo) }, { chiudi(); m.copiaTesto(contesto, cartella) },
             leadingIcon = { Icon(Icone.copia, null, Modifier.size(20.dp), tint = c.segno) },
         )

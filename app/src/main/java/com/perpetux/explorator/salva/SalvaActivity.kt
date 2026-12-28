@@ -1,5 +1,7 @@
 package com.perpetux.explorator.salva
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
@@ -53,7 +55,15 @@ class SalvaActivity : AttivitaFile() {
         }
     }
 
-    override fun pronta(appenaConcesso: Boolean) = s.avvia()
+    override fun pronta(appenaConcesso: Boolean) = s.avvia(intent.getStringExtra(CARTELLA))
+
+    companion object {
+        const val CARTELLA = "cartella"
+        /** Come se [link] fosse stato condiviso da un'altra app, proponendo [cartella]. */
+        fun apri(c: Context, link: String, cartella: String?) = c.startActivity(
+            Intent(c, SalvaActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link).putExtra(CARTELLA, cartella),
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,6 +81,7 @@ private fun FoglioSalva(s: Salva, permesso: Boolean, chiediFile: () -> Unit, chi
         else if (e.isEmpty()) Text(stringResource(R.string.niente_da_salvare), Modifier.padding(20.dp), color = c.secondario)
         else {
             Cosa(s, e)
+            SceltaLink(s)
             if (!permesso) Azione(R.string.permesso, true, chiediFile) else {
                 Dove(s, Modifier.weight(1f, fill = false))
                 Azione(R.string.salva, s.valido) { s.salva() }
@@ -100,11 +111,14 @@ private fun Cosa(s: Salva, e: List<Elemento>) {
     val c = LocalColori.current
     val contesto = LocalContext.current
     val solo = e.singleOrNull()
-    val peso = if (e.any { it.dimensione < 0 }) null else Formatter.formatShortFileSize(contesto, e.sumOf { it.dimensione })
+    val peso = if (!s.soloLink || e.any { it.dimensione < 0 }) null else Formatter.formatShortFileSize(contesto, e.sumOf { it.dimensione })
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         if (solo?.uri != null && solo.tipo?.startsWith("image/") == true) AsyncImage(
             solo.uri, null, Modifier.size(56.dp).clip(RoundedCornerShape(9.dp)).background(c.superficie), contentScale = ContentScale.Crop,
         )
+        if (!s.soloLink) s.trovato?.miniatura?.let {
+            AsyncImage(it, null, Modifier.size(56.dp).clip(RoundedCornerShape(9.dp)).background(c.superficie), contentScale = ContentScale.Crop)
+        }
         if (solo != null) OutlinedTextField(
             s.nome, { s.nome = it }, Modifier.weight(1f).onFocusChanged { if (it.isFocused) s.scegliNome() }, label = { Text(stringResource(R.string.nome)) }, singleLine = true,
             supportingText = peso?.let { { Text(it) } },

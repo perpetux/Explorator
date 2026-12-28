@@ -23,6 +23,13 @@ import com.perpetux.explorator.Luogo
 import com.perpetux.explorator.R
 import com.perpetux.explorator.Tema
 import com.perpetux.explorator.cercaLuoghi
+import com.perpetux.explorator.link.Come
+import com.perpetux.explorator.link.DaScaricare
+import com.perpetux.explorator.link.Sottotitolo
+import com.perpetux.explorator.link.Trovato
+import com.perpetux.explorator.link.linkNel
+import com.perpetux.explorator.link.nomeDaTitolo
+import com.perpetux.explorator.link.sottotitolo
 import com.perpetux.explorator.locale.FonteLocale
 import com.perpetux.explorator.nucleo.Azione
 import com.perpetux.explorator.nucleo.Conflitto
@@ -35,6 +42,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Date
+import java.util.Locale
 
 /** Stato del foglio «Salva in». */
 class Salva(app: Application) : AndroidViewModel(app) {
@@ -67,12 +75,86 @@ class Salva(app: Application) : AndroidViewModel(app) {
         private set
     private var lettura: Job? = null
 
+    /** Si sta guardando che cosa c'è dietro il link condiviso. */
+    var cercando by mutableStateOf(false)
+        private set
+    var trovato by mutableStateOf<Trovato?>(null)
+        private set
+    /** Si salva il collegamento invece del contenuto. */
+    var soloLink by mutableStateOf(true)
+        private set
+    var formato by mutableStateOf(0)
+        private set
+    var scelti by mutableStateOf<Set<Int>>(emptySet())
+        private set
+    var qualita by mutableStateOf(0)
+    var conSottotitoli by mutableStateOf(false)
+    val sottotitolo: Sottotitolo? get() = trovato?.sottotitolo(Locale.getDefault().language)
+    private var ricerca: Job? = null
+
+    private fun cerca(link: String) {
+        cercando = true
+        ricerca = viewModelScope.launch {
+            val iniziale = nome.text
+            val t = try { getApplication<App>().link.cerca(link) } finally { cercando = false }
+            if (t == null) return@launch
+            trovato = t
+            scelti = t.oggetti.indices.toSet()
+            soloLink = false
+            // Un nome già cambiato a mano resta.
+            val est = t.formati.firstOrNull()?.estensione.orEmpty()
+            nome = TextFieldValue(if (nome.text == iniziale) nomeDaTitolo(t.titolo, est) else nomeDaTitolo(nome.text.removeSuffix(".url").removeSuffix(".txt"), est))
+        }
+    }
+
+    /** L'indice dopo l'ultimo formato, o -1, è il collegamento. */
+    fun scegliFormato(i: Int) {
+        val t = trovato ?: return
+        val base = estensioneAttuale().let { if (it.isEmpty()) nome.text else nome.text.removeSuffix(".$it") }
+        soloLink = i < 0 || t.formati.isNotEmpty() && i >= t.formati.size
+        if (!soloLink) formato = i
+        val est = estensioneAttuale()
+        nome = TextFieldValue(if (est.isEmpty()) base else "$base.$est")
+    }
+
+    private fun estensioneAttuale() =
+        if (soloLink) elementi?.singleOrNull()?.nome?.substringAfterLast('.', "").orEmpty() else trovato?.formati?.getOrNull(formato)?.estensione.orEmpty()
+
+    fun tocca(i: Int) { scelti = if (i in scelti) scelti - i else scelti + i }
+    fun scegliTutti() { val t = trovato?.oggetti?.indices?.toSet() ?: return; scelti = if (scelti.size == t.size) emptySet() else t }
+
+    /** File da scaricare e cartella in cui metterli: più elementi insieme hanno la loro. */
+    private fun daScaricare(): Pair<List<DaScaricare>, String?> {
+        val t = trovato!!
+        val sotto = sottotitolo?.takeIf { conSottotitoli }
+        val f = t.formati.getOrNull(formato)
+        if (f != null) {
+            val n = nomeSicuro(nome.text, "File")
+            val s = sotto?.let { DaScaricare("${n.removeSuffix("." + f.estensione)}.${nomeSicuro(it.lingua, "sub")}.${it.estensione}", -1, Come.Diretto(it.indirizzo)) }
+            return listOfNotNull(DaScaricare(n, f.byte, f.come), s) to null
+        }
+        val o = scelti.sorted().map { t.oggetti[it] }
+        val cifre = t.oggetti.size.toString().length
+        val nomi = nomiUnici(scelti.sorted().map { i ->
+            val x = t.oggetti[i]
+            val est = if (x.come is Come.Ytdlp && qualita < 0) "m4a" else x.estensione
+            nomeDaTitolo((i + 1).toString().padStart(cifre, '0') + " " + x.nome, est)
+        })
+        val voci = o.zip(nomi) { x, n ->
+            val come = if (x.come is Come.Ytdlp) x.come.copy(altezza = maxOf(0, qualita), audio = x.come.audio || qualita < 0) else x.come
+            DaScaricare(n, -1, come)
+        }
+        val n = nomeSicuro(nome.text, "File")
+        return if (voci.size == 1) listOf(voci[0].copy(nome = nomeDaTitolo(n, voci[0].nome.substringAfterLast('.')))) to null else voci to n
+    }
+
     fun leggi(i: Intent) {
         if (lettura != null) return
         lettura = viewModelScope.launch {
             val e = withContext(Dispatchers.IO) { trova(i) }
             e.singleOrNull()?.let { nome = TextFieldValue(it.nome) }
             elementi = e
+            if (e.singleOrNull()?.uri == null) testoDi(i)?.let(::linkNel)?.let(::cerca)
         }
     }
 
@@ -81,6 +163,8 @@ class Salva(app: Application) : AndroidViewModel(app) {
         val n = nome.text
         nome = nome.copy(selection = TextRange(0, n.lastIndexOf('.').let { if (it > 0) it else n.length }))
     }
+
+    private fun testoDi(i: Intent) = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.ifBlank { null }
 
     private fun trova(i: Intent): List<Elemento> {
         val app = getApplication<App>()
@@ -106,7 +190,7 @@ class Salva(app: Application) : AndroidViewModel(app) {
             }
             return nomiUnici(l.map { it.nome }).zip(l) { n, e -> e.copy(nome = n) }
         }
-        val testo = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.ifBlank { null } ?: return emptyList()
+        val testo = testoDi(i) ?: return emptyList()
         val link = soloLink(testo)
         val titolo = i.getStringExtra(Intent.EXTRA_SUBJECT)?.ifBlank { null }
             ?: link?.let { Uri.parse(it).host } ?: testo.trim().lineSequence().first()
@@ -116,18 +200,18 @@ class Salva(app: Application) : AndroidViewModel(app) {
     }
 
     /** Con il permesso sui file si possono proporre le cartelle. */
-    fun avvia() {
+    fun avvia(proposta: String? = null) {
         viewModelScope.launch {
             val preferiti = pref.getString("preferiti", null)?.split('\n').orEmpty()
             val (l, p) = withContext(Dispatchers.IO) {
                 val l = cercaLuoghi(getApplication(), preferiti)
-                l to (recenti().filter { File(it).isDirectory } + l.filter { !it.volume }.map { it.percorso }).distinct()
+                l to (listOfNotNull(proposta).filter { File(it).isDirectory } + recenti().filter { File(it).isDirectory } + l.filter { !it.volume }.map { it.percorso }).distinct()
             }
             luoghi = l
             proposte = p
             if (cartella == null) {
                 val scaricati = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).path
-                cartella = recenti().firstOrNull { it in p } ?: scaricati.takeIf { it in p } ?: p.firstOrNull()
+                cartella = proposta?.takeIf { it in p } ?: recenti().firstOrNull { it in p } ?: scaricati.takeIf { it in p } ?: p.firstOrNull()
             }
         }
     }
@@ -172,17 +256,22 @@ class Salva(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    val valido get() = !elementi.isNullOrEmpty() && cartella != null && !parte && (elementi!!.size > 1 || nome.text.isNotBlank())
+    val valido get() = !elementi.isNullOrEmpty() && cartella != null && !parte &&
+        (elementi!!.size > 1 || nome.text.isNotBlank()) && (soloLink || !trovato!!.formati.isEmpty() || scelti.isNotEmpty())
 
     /** [conflitto] nullo: prima si guarda se i nomi ci sono già. */
     fun salva(conflitto: Conflitto? = null) {
         val dove = cartella ?: return
         val tutti = elementi ?: return
         if (!valido) return
+        // Chi non aspetta la ricerca vuole il collegamento.
+        ricerca?.cancel()
         parte = true
+        val daLink = if (soloLink) null else daScaricare()
         val e = tutti.singleOrNull()?.let { listOf(it.copy(nome = nomeSicuro(nome.text, it.nome))) } ?: tutti
         viewModelScope.launch {
-            val gia = withContext(Dispatchers.IO) { e.map { it.nome }.filter { File(dove, it).exists() } }
+            val nomi = daLink?.let { (voci, dentro) -> if (dentro != null) listOf(dentro) else voci.map { it.nome } } ?: e.map { it.nome }
+            val gia = withContext(Dispatchers.IO) { nomi.filter { File(dove, it).exists() } }
             val scelto = conflitto ?: when {
                 gia.isEmpty() || seEsiste == 1 -> Conflitto.TIENI_ENTRAMBI
                 seEsiste == 2 -> Conflitto.SALTA
@@ -196,6 +285,12 @@ class Salva(app: Application) : AndroidViewModel(app) {
             esistenti = emptyList()
             pref.edit().putString(RECENTI, (listOf(dove) + recenti()).distinct().take(4).joinToString("\n")).apply()
             val app = getApplication<App>()
+            if (daLink != null) {
+                val fonte = app.link.fonte(daLink.first, daLink.second)
+                app.coda.aggiungi(Richiesta(Azione.COPIA, fonte, fonte.radici, FonteLocale, dove, scelto))
+                finito = true
+                return@launch
+            }
             val uri = e.mapNotNull { it.uri }
             val concessioni = uri.firstOrNull()?.let { u -> ClipData.newRawUri(null, u).apply { uri.drop(1).forEach { addItem(ClipData.Item(it)) } } }
             val r = Richiesta(Azione.COPIA, FonteCondivisa(app.contentResolver, e), e.map { it.nome }, FonteLocale, dove, scelto)

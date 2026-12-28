@@ -28,20 +28,37 @@ import com.perpetux.explorator.locale.Cestinato
 import com.perpetux.explorator.locale.Cestino
 import com.perpetux.explorator.locale.FonteLocale
 import com.perpetux.explorator.nucleo.Azione
+import com.perpetux.explorator.nucleo.Fonte
 import com.perpetux.explorator.nucleo.Conflitto
 import com.perpetux.explorator.nucleo.Richiesta
 import com.perpetux.explorator.nucleo.Voce
 import com.perpetux.explorator.nucleo.riprova
 import com.perpetux.explorator.nucleo.senzaAnnidati
 import com.perpetux.explorator.nucleo.traScelti
+import com.perpetux.explorator.link.FonteLink
+import com.perpetux.explorator.salva.FonteCondivisa
 import com.perpetux.explorator.salva.SalvaActivity
 import com.perpetux.explorator.salva.leggiLink
+import com.perpetux.explorator.telegram.Annuncio
+import com.perpetux.explorator.telegram.Chat
+import com.perpetux.explorator.telegram.TipoChat
+import com.perpetux.explorator.telegram.diTelegram
+import com.perpetux.explorator.telegram.messaggioDi
+import com.perpetux.explorator.telegram.nomeDi
+import com.perpetux.explorator.telegram.percorsoChat
+import com.perpetux.explorator.ui.Icone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -49,7 +66,7 @@ import java.text.Normalizer
 
 enum class Ordine { NOME, DATA, DIMENSIONE, TIPO }
 enum class Tema { SISTEMA, CHIARO, SCURO }
-enum class Sezione { ASPETTO, CARTELLE, PANNELLI, TRASFERIMENTI, CESTINO, INFORMAZIONI }
+enum class Sezione { ASPETTO, CARTELLE, PANNELLI, TRASFERIMENTI, CESTINO, TELEGRAM, INFORMAZIONI }
 
 /** Messaggio in basso; con [azione] ha un tasto. */
 class Avviso(val testo: String, val azione: Int? = null, val fai: () -> Unit = {})
@@ -63,7 +80,11 @@ class Pannello(val numero: Int) {
     var cartella by mutableStateOf<String?>(null)
     var voci by mutableStateOf<List<Voce>>(emptyList())
     var carica by mutableStateOf(false)
+    /** Messaggio sponsorizzato del canale aperto. */
+    var annuncio by mutableStateOf<Annuncio?>(null)
     var errore by mutableStateOf(false)
+    /** Si vede già qualcosa, ma la fonte sta ancora mandando il resto. */
+    var arriva by mutableStateOf(false)
     var selezione by mutableStateOf<Set<String>>(emptySet())
     var cerca by mutableStateOf<String?>(null)
     var griglia by mutableStateOf(false)
@@ -98,11 +119,25 @@ class Modello(app: Application) : AndroidViewModel(app) {
     private val ordini = app.getSharedPreferences("ordini", Context.MODE_PRIVATE)
     private val viste = app.getSharedPreferences("viste", Context.MODE_PRIVATE)
     val coda = (app as App).coda
+    val telegram = (app as App).telegram
     val messaggi = MutableSharedFlow<Avviso>(extraBufferCapacity = 8)
 
     val pannelli = listOf(Pannello(0), Pannello(1))
     var attivo by mutableIntStateOf(0)
     var luoghi by mutableStateOf<List<Luogo>>(emptyList())
+    /** Canali e gruppi di Telegram, nell'ordine di Telegram; [chatRecenti] parte dalle ultime aperte. */
+    var chat by mutableStateOf<List<Luogo>>(emptyList())
+        private set
+    var chatRecenti by mutableStateOf<List<Luogo>>(emptyList())
+        private set
+    var collegato by mutableStateOf(telegram.telegram.collegato.value)
+        private set
+    /** Pannello per cui si sta accedendo a Telegram, o scegliendo una chat. */
+    var accesso by mutableStateOf<Pannello?>(null)
+    var scegliChat by mutableStateOf<Pannello?>(null)
+    var avvisoPubblicita by mutableStateOf(false)
+        private set
+    private var annuncioVisto: Pair<Long, Long>? = null
     var appunti by mutableStateOf<Appunti?>(null)
     var conflitto by mutableStateOf<Richiesta?>(null)
     var esistenti by mutableStateOf<List<String>>(emptyList())
@@ -173,17 +208,29 @@ class Modello(app: Application) : AndroidViewModel(app) {
     private val smetti = osservaVolumi(app) { viewModelScope.launch { aggiornaLuoghi(); aggiorna() } }
     override fun onCleared() = smetti()
 
+    /** Cosa fare quando sono arrivati i file scaricati in una cartella provvisoria. */
+    private val attesi = HashMap<String, () -> Unit>()
+    private val argomenti = HashMap<String, String>()
+
     init {
+        viewModelScope.launch {
+            telegram.telegram.collegato.collect {
+                collegato = it
+                if (!it) for (p in pannelli) if (p.cartella?.let(::diTelegram) == true) vai(p, null)
+                aggiornaLuoghi()
+            }
+        }
         viewModelScope.launch {
             coda.finiti.collect { f ->
                 if (f.esito.errori.isNotEmpty()) falliti += f
+                attesi.remove(f.richiesta.cartella)?.let { if (f.esito.errori.isEmpty()) it() }
                 val buttati = f.esito.cestinati
                 if (buttati.isNotEmpty()) {
                     messaggi.tryEmit(Avviso(plurale(R.plurals.nel_cestino, buttati.size), R.string.annulla_azione) { ripristina(buttati) })
                 }
                 val r = f.richiesta
-                // Di ciò che arriva da altre app dice già la notifica.
-                if (r.origine === FonteLocale && (r.azione == Azione.COPIA || r.azione == Azione.SPOSTA) && !f.annullata && f.esito.errori.isEmpty() && r.conflitto != Conflitto.SALTA) {
+                // Di ciò che arriva da altre app dice già la notifica; i file scaricati solo per aprirli non sono una copia da annunciare.
+                if (r.origine !is FonteCondivisa && r.origine !is FonteLink && !r.cartella.startsWith(provvisori.path) && (r.azione == Azione.COPIA || r.azione == Azione.SPOSTA) && !f.annullata && f.esito.errori.isEmpty() && r.conflitto != Conflitto.SALTA) {
                     val quanti = plurale(if (r.azione == Azione.COPIA) R.plurals.copiati else R.plurals.spostati, senzaAnnidati(r.percorsi).size)
                     val visibile = pannelli[attivo].cartella == r.cartella
                     val dove = luoghi.firstOrNull { it.percorso == r.cartella }?.nome ?: File(r.cartella).name
@@ -208,8 +255,9 @@ class Modello(app: Application) : AndroidViewModel(app) {
             if (!avviato) {
                 avviato = true
                 svuotaVecchi()
+                withContext(Dispatchers.IO) { provvisori.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 86_400_000 }?.forEach { it.deleteRecursively() } }
                 if (riapri) for (p in pannelli) pref.getString("cartella${p.numero}", null)
-                    ?.takeIf { File(it).isDirectory }?.let { vai(p, it) }
+                    ?.takeIf { if (diTelegram(it)) collegato else File(it).isDirectory }?.let { vai(p, it) }
             } else aggiorna()
             apriRichiesta()
         }
@@ -238,9 +286,30 @@ class Modello(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun aggiornaLuoghi() {
-        luoghi = withContext(Dispatchers.IO) { cercaLuoghi(getApplication(), preferiti) }
+        luoghi = withContext(Dispatchers.IO) { 
+            cercaLuoghi(getApplication(), preferiti) { p ->
+                if (diTelegram(p) && collegato && telegram.esiste(p)) Luogo(p, nome(p), Icone.aereo, preferito = true) else null
+            }
+        }
         cestinati = withContext(Dispatchers.IO) { Cestino.elenca() }
+        val c = withContext(Dispatchers.IO) { if (collegato) telegram.chat() else emptyList() }
+        chat = c.map(::luogo)
+        chatRecenti = c.sortedByDescending { it.aperta }.map(::luogo)
     }
+
+    private fun luogo(c: Chat) = Luogo(
+        percorsoChat(c.id), if (c.tipo == TipoChat.SALVATI) testo(R.string.salvati) else c.nome,
+        when (c.tipo) { TipoChat.CANALE -> Icone.aereo; TipoChat.GRUPPO -> Icone.gruppo; TipoChat.SALVATI -> Icone.segnalibro }, volume = true,
+    )
+
+    /** Rilegge le chat da Telegram; falso se non ci riesce. */
+    suspend fun aggiornaChat(): Boolean {
+        val bene = try { runInterruptible(Dispatchers.IO) { telegram.aggiornaChat() }; true } catch (_: IOException) { false }
+        aggiornaLuoghi()
+        return bene
+    }
+
+    fun fonteDi(percorso: String): Fonte = if (diTelegram(percorso)) telegram else FonteLocale
 
     private fun svuotaVecchi() {
         if (giorniCestino == 0) return
@@ -249,12 +318,20 @@ class Modello(app: Application) : AndroidViewModel(app) {
         if (vecchi.isNotEmpty()) eliminaPerSempre(vecchi)
     }
 
-    fun volume(percorso: String) = luoghi.volume(percorso)
+    fun volume(percorso: String) = (if (diTelegram(percorso)) chat else luoghi).volume(percorso)
 
     /** Fonte da cui si è arrivati a [cartella]: la più vicina, preferiti compresi. */
-    fun fonte(cartella: String) = luoghi.filter { (cartella + "/").startsWith(it.percorso + "/") }.maxByOrNull { it.percorso.length }
+    fun fonte(cartella: String) = (luoghi + if (diTelegram(cartella)) chat else emptyList()).filter { (cartella + "/").startsWith(it.percorso + "/") }.maxByOrNull { it.percorso.length }
 
-    fun leggibile(percorso: String) = luoghi.leggibile(percorso)
+    /** Percorso come lo legge una persona: il volume per nome. */
+    fun leggibile(percorso: String) = antenati(percorso).joinToString("/") { nome(it) }.ifEmpty { percorso }
+
+    /** Nome da mostrare per un file o una cartella di qualsiasi fonte. */
+    fun nome(percorso: String): String {
+        volume(percorso)?.let { if (it.percorso == percorso) return it.nome }
+        if (!diTelegram(percorso) || messaggioDi(percorso) != null) return nomeDi(percorso)
+        return synchronized(argomenti) { argomenti[percorso] ?: telegram.nome(percorso)?.also { argomenti[percorso] = it } } ?: ""
+    }
 
     /** Cartelle da attraversare per arrivare a [cartella], dalla radice del volume. */
     fun antenati(cartella: String): List<String> {
@@ -266,12 +343,39 @@ class Modello(app: Application) : AndroidViewModel(app) {
         p.selezione = emptySet()
         p.cerca = null
         p.voci = emptyList()
+        p.annuncio = null
         p.cartella = cartella
         pref.edit().putString("cartella${p.numero}", cartella).apply()
         if (cartella != null) {
             leggiVista(p, cartella)
         }
         leggi(p)
+        if (cartella != null && diTelegram(cartella)) viewModelScope.launch {
+            withContext(Dispatchers.IO) { telegram.segnaAperta(cartella) }
+            aggiornaLuoghi()
+            if (!withContext(Dispatchers.IO) { telegram.conAnnunci(cartella) }) return@launch
+            if (!pref.getBoolean("avvisoPubblicita", false)) avvisoPubblicita = true
+            // Senza annuncio il canale si apre lo stesso.
+            val a = try { runInterruptible(Dispatchers.IO) { telegram.annuncio(cartella) } } catch (_: IOException) { null }
+            if (p.cartella == cartella) p.annuncio = a
+        }
+    }
+
+    fun lettoAvvisoPubblicita() {
+        avvisoPubblicita = false
+        pref.edit().putBoolean("avvisoPubblicita", true).apply()
+    }
+
+    fun vistoAnnuncio(a: Annuncio) {
+        val quale = a.chat to a.messaggio
+        if (annuncioVisto == quale) return
+        annuncioVisto = quale
+        viewModelScope.launch(Dispatchers.IO) { telegram.visto(a) }
+    }
+
+    fun apriAnnuncio(c: Context, a: Annuncio) {
+        viewModelScope.launch(Dispatchers.IO) { telegram.toccato(a) }
+        try { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a.indirizzo))) } catch (_: Exception) { avvisa(testo(R.string.errore)) }
     }
 
     /** Vista e ordine: quelli scelti per la cartella, altrimenti quelli predefiniti. */
@@ -306,45 +410,59 @@ class Modello(app: Application) : AndroidViewModel(app) {
         val filtro = p.cerca?.trim().orEmpty()
         p.lavoro = viewModelScope.launch {
             if (filtro.isNotEmpty()) delay(attesa)
+            val fonte = fonteDi(cartella)
             p.carica = p.voci.isEmpty()
+            p.arriva = fonte.solaLettura
+            var primo = daCapo
             try {
-                val v = withContext(Dispatchers.IO) {
-                    ordinate(p.ordine, p.inverso, if (filtro.isEmpty()) FonteLocale.elenca(cartella).filter(::visibile) else trova(cartella, filtro))
+                channelFlow {
+                    send(
+                        if (filtro.isNotEmpty()) withContext(Dispatchers.IO) { trova(cartella, filtro) }
+                        else runInterruptible(Dispatchers.IO) { fonte.segui(cartella) { trySend(it) } },
+                    )
+                    // Se arrivano pezzi più in fretta di quanto si riesca a ordinarli, conta solo l'ultimo.
+                }.buffer(Channel.CONFLATED).map { ordinate(p.ordine, p.inverso, it.filter(::visibile)) }.flowOn(Dispatchers.Default).collect { v ->
+                    p.voci = v
+                    // Con un ordine nuovo si riparte dall'alto, non dal file che si stava guardando.
+                    if (primo) p.scorrimento(cartella).requestScrollToItem(0)
+                    primo = false
+                    p.errore = false
+                    if (v.isNotEmpty()) p.carica = false
+                    val ci = v.mapTo(HashSet()) { it.percorso }
+                    p.selezione = p.selezione.filterTo(HashSet()) { it in ci }
                 }
-                p.voci = v
-                // Con un ordine nuovo si riparte dall'alto, non dal file che si stava guardando.
-                if (daCapo) p.scorrimento(cartella).requestScrollToItem(0)
-                p.errore = false
-                val ci = v.mapTo(HashSet()) { it.percorso }
-                p.selezione = p.selezione.filterTo(HashSet()) { it in ci }
             } catch (_: IOException) {
-                p.voci = emptyList()
-                p.selezione = emptySet()
-                // Cartella sparita (eliminata, scheda tolta): si sale alla prima che c'è, o alle fonti.
-                val sparita = withContext(Dispatchers.IO) { !File(cartella).exists() }
-                // Quando si toglie una scheda Android smonta anche la memoria interna, a volte per più di dieci secondi:
-                // quella torna sempre e si aspetta; una scheda può non tornare.
-                val radice = volume(cartella)?.percorso
-                val interna = radice == Environment.getExternalStorageDirectory().path
-                var tentativi = 0
-                if (sparita && radice != null) while (interna || tentativi++ < 8) {
-                    if (withContext(Dispatchers.IO) { File(radice).canRead() }) break
+                if (fonte.solaLettura && p.voci.isNotEmpty()) avvisa(testo(R.string.senza_rete)) else {
+                    p.voci = emptyList()
+                    p.selezione = emptySet()
+                    // Cartella sparita (eliminata, scheda tolta): si sale alla prima che c'è, o alle fonti.
+                    val sparita = fonte === FonteLocale && withContext(Dispatchers.IO) { !File(cartella).exists() }
+                    // Quando si toglie una scheda Android smonta anche la memoria interna, a volte per più di dieci secondi:
+                    // quella torna sempre e si aspetta; una scheda può non tornare.
+                    val radice = volume(cartella)?.percorso
+                    val interna = radice == Environment.getExternalStorageDirectory().path
+                    var tentativi = 0
+                    if (sparita && radice != null) while (interna || tentativi++ < 8) {
+                        if (withContext(Dispatchers.IO) { File(radice).canRead() }) break
+                        p.errore = true
+                        p.carica = false
+                        delay(300)
+                    }
+                    if (sparita && withContext(Dispatchers.IO) { File(cartella).exists() }) {
+                        leggi(p)
+                        return@launch
+                    }
+                    if (sparita) {
+                        p.arriva = false
+                        val c = withContext(Dispatchers.IO) { generateSequence(File(cartella).parentFile) { it.parentFile }.firstOrNull { it.isDirectory } }
+                        vai(p, c?.path?.takeIf { volume(it) != null })
+                        return@launch
+                    }
                     p.errore = true
-                    p.carica = false
-                    delay(300)
                 }
-                if (sparita && withContext(Dispatchers.IO) { File(cartella).exists() }) {
-                    leggi(p)
-                    return@launch
-                }
-                if (sparita) {
-                    val c = withContext(Dispatchers.IO) { generateSequence(File(cartella).parentFile) { it.parentFile }.firstOrNull { it.isDirectory } }
-                    vai(p, c?.path?.takeIf { volume(it) != null })
-                    return@launch
-                }
-                p.errore = true
             }
             p.carica = false
+            p.arriva = false
         }
     }
 
@@ -356,7 +474,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
         val daVedere = ArrayDeque(listOf(radice))
         while (daVedere.isNotEmpty() && trovati.size < 1000) {
             kotlin.coroutines.coroutineContext.ensureActive()
-            val voci = try { FonteLocale.elenca(daVedere.removeFirst()) } catch (_: IOException) { continue }
+            val voci = try { runInterruptible { fonteDi(radice).elenca(daVedere.removeFirst()) } } catch (_: IOException) { continue }
             for (v in voci) if (visibile(v)) {
                 if (semplice(v.nome).contains(cercato, ignoreCase = true)) trovati += v
                 if (v.cartella) daVedere += v.percorso
@@ -462,7 +580,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
             val v = daVedere.removeLast()
             if (!v.cartella) { byte += maxOf(0, v.dimensione); file++ } else {
                 if (v !in voci) cartelle++
-                daVedere += try { FonteLocale.elenca(v.percorso) } catch (_: IOException) { emptyList() }
+                daVedere += try { fonteDi(v.percorso).elenca(v.percorso) } catch (_: IOException) { emptyList() }
             }
             if (System.nanoTime() - ultimo > 200_000_000) {
                 ultimo = System.nanoTime()
@@ -490,22 +608,26 @@ class Modello(app: Application) : AndroidViewModel(app) {
 
     fun su(p: Pannello) {
         val c = p.cartella ?: return
-        vai(p, if (luoghi.any { it.volume && it.percorso == c }) null else File(c).parent)
+        vai(p, if (volume(c)?.percorso == c) null else File(c).parent)
     }
 
     // Operazioni
-    fun rilascia(t: Trascinamento, dove: String) = when (alRilascio) {
-        1 -> chiedi(Azione.COPIA, t.percorsi, dove)
-        2 -> chiedi(Azione.SPOSTA, t.percorsi, dove)
+    fun rilascia(t: Trascinamento, dove: String) = when {
+        // Da una fonte che non si può modificare si può solo copiare: niente da chiedere.
+        fonteDi(t.percorsi[0]).solaLettura || alRilascio == 1 -> chiedi(Azione.COPIA, t.percorsi, dove)
+        alRilascio == 2 -> chiedi(Azione.SPOSTA, t.percorsi, dove)
         else -> rilascio = t to dove
     }
 
     fun chiedi(azione: Azione, percorsi: List<String>, cartella: String) {
-        val r = Richiesta(azione, FonteLocale, percorsi, FonteLocale, cartella)
+        val da = fonteDi(percorsi.firstOrNull() ?: return)
+        val a = fonteDi(cartella)
+        if (a.solaLettura) return
+        val r = Richiesta(if (da.solaLettura) Azione.COPIA else azione, da, percorsi, a, cartella)
         viewModelScope.launch {
             // Copiare un file dove si trova già ne crea un doppione, senza domande.
             val gia = withContext(Dispatchers.IO) {
-                percorsi.map { File(cartella, File(it).name) }.filter { it.path !in percorsi && it.exists() }.map { it.name }
+                percorsi.map { File(cartella, nome(it)) }.filter { it.path !in percorsi && it.exists() }.map { it.name }
             }
             when {
                 gia.isEmpty() -> coda.aggiungi(r)
@@ -576,6 +698,8 @@ class Modello(app: Application) : AndroidViewModel(app) {
         for (p in pannelli) p.cartella?.let { if (it.spostato() != it) vai(p, it.spostato()) }
     }
 
+    fun esciTelegram() = tenta { telegram.telegram.esci() }
+
     private fun tenta(cosa: () -> Unit) {
         viewModelScope.launch {
             try { withContext(Dispatchers.IO) { cosa() } } catch (_: Exception) { avvisa(testo(R.string.errore)) }
@@ -590,14 +714,34 @@ class Modello(app: Application) : AndroidViewModel(app) {
     private fun mime(nome: String) =
         MimeTypeMap.getSingleton().getMimeTypeFromExtension(nome.substringAfterLast('.', "").lowercase()) ?: "*/*"
 
+    private val provvisori get() = File(getApplication<App>().cacheDir, "aperti")
+
+    /** Porta i file sul telefono, in una cartella provvisoria, e poi li passa a [poi]. */
+    private fun scarica(percorsi: List<String>, poi: (List<String>) -> Unit) {
+        val dove = File(provvisori, percorsi.hashCode().toUInt().toString())
+        val file = percorsi.map { File(dove, nome(it)) }
+        viewModelScope.launch {
+            val gia = withContext(Dispatchers.IO) {
+                dove.mkdirs()
+                file.zip(percorsi).all { (f, p) -> f.exists() && (telegram.voce(p)?.dimensione ?: -1).let { it < 0 || it == f.length() } }
+            }
+            if (gia) return@launch poi(file.map { it.path })
+            attesi[dove.path] = { if (file.all { it.exists() }) poi(file.map { it.path }) }
+            coda.aggiungi(Richiesta(Azione.COPIA, telegram, percorsi, FonteLocale, dove.path, Conflitto.SOSTITUISCI))
+        }
+    }
+
+    private fun lancia(c: Context, i: Intent) = c.startActivity(if (c is Application) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else i)
+
     fun apri(c: Context, v: Voce) {
+        if (diTelegram(v.percorso)) return scarica(listOf(v.percorso)) { apri(getApplication(), v.copy(percorso = it[0])) }
         try {
             if (v.estensione == "url" && v.dimensione in 1..8192) leggiLink(File(v.percorso).readText())?.let {
-                c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it)))
+                lancia(c, Intent(Intent.ACTION_VIEW, Uri.parse(it)))
                 return
             }
-            c.startActivity(
-                Intent(Intent.ACTION_VIEW).setDataAndType(uri(v.percorso), mime(v.nome))
+            lancia(
+                c, Intent(Intent.ACTION_VIEW).setDataAndType(uri(v.percorso), mime(v.nome))
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION),
             )
         } catch (_: ActivityNotFoundException) {
@@ -608,6 +752,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
     }
 
     fun condividi(c: Context, percorsi: List<String>) {
+        if (percorsi.any(::diTelegram)) return scarica(percorsi) { condividi(getApplication(), it) }
         try {
             val u = ArrayList(percorsi.map(::uri))
             val tipi = percorsi.map { mime(it.substringAfterLast('/')) }.distinct()
@@ -617,7 +762,10 @@ class Modello(app: Application) : AndroidViewModel(app) {
             i.clipData = ClipData.newRawUri(null, u[0]).apply { u.drop(1).forEach { addItem(ClipData.Item(it)) } }
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             // Salvare in Explorator un file che è già in Explorator non serve.
-            c.startActivity(Intent.createChooser(i, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(c, SalvaActivity::class.java))))
+            lancia(
+                c, Intent.createChooser(i, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(c, SalvaActivity::class.java))),
+            )
         } catch (_: Exception) {
             avvisa(testo(R.string.errore))
         }

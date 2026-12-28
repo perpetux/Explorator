@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.MediaScannerConnection
 import androidx.core.content.ContextCompat
-import com.perpetux.explorator.locale.FonteLocale
+import com.perpetux.explorator.link.FonteLink
 import com.perpetux.explorator.nucleo.Avanzamento
 import com.perpetux.explorator.nucleo.Errore
 import com.perpetux.explorator.nucleo.Esito
@@ -14,6 +14,7 @@ import com.perpetux.explorator.nucleo.Motore
 import com.perpetux.explorator.nucleo.Richiesta
 import com.perpetux.explorator.salva.FonteCondivisa
 import com.perpetux.explorator.salva.avvisaSalvato
+import com.perpetux.explorator.telegram.diTelegram
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -108,12 +109,13 @@ class Coda(private val contesto: Context) {
                 // Annullata: gli errori non interessano più, ciò che è stato toccato sì.
                 val esito = fatto ?: motore.finora.copy(errori = emptyList())
                 // La galleria di Android va avvisata di file comparsi e spariti.
-                if (l.richiesta.arrivo === FonteLocale && esito.toccati.isNotEmpty()) {
-                    MediaScannerConnection.scanFile(contesto, esito.toccati.toTypedArray(), null, null)
+                val daGalleria = esito.toccati.filterNot { diTelegram(it) || it.startsWith(contesto.cacheDir.path) }
+                if (daGalleria.isNotEmpty()) {
+                    MediaScannerConnection.scanFile(contesto, daGalleria.toTypedArray(), null, null)
                 }
                 val f = Finito(l.richiesta, esito, annullata = fatto == null)
                 esiti.trySend(f)
-                if (l.richiesta.origine is FonteCondivisa) runCatching { avvisaSalvato(contesto, f) }
+                if (l.richiesta.origine is FonteCondivisa || l.richiesta.origine is FonteLink) runCatching { avvisaSalvato(contesto, f) }
                 lavori.update { it - l }
                 avvia()
             }

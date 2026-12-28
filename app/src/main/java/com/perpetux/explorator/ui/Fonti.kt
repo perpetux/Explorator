@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -30,23 +31,28 @@ import com.perpetux.explorator.Luogo
 import com.perpetux.explorator.Modello
 import com.perpetux.explorator.Pannello
 import com.perpetux.explorator.R
-import java.io.File
 
 /** Tutte le fonti per gruppi: nel foglio e nella pagina di un pannello ancora vuoto. */
 @Composable
 fun ElencoFonti(m: Modello, p: Pannello, scelta: () -> Unit = {}) {
-    val qui = p.cartella?.let { m.fonte(it) }
+    val qui = p.cartella?.let { m.fonte(it)?.percorso }
     var preferito by remember { mutableStateOf<Luogo?>(null) }
     fun vai(l: Luogo) { m.vai(p, l.percorso); scelta() }
     Column(Modifier.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp)) {
-        for (l in m.luoghi) if (l.volume) Volume(l, l == qui) { vai(l) }
+        for (l in m.luoghi) if (l.volume) Volume(l, l.percorso == qui) { vai(l) }
         Tessere(m.luoghi.filter { !it.volume && !it.preferito }, qui, ::vai)
         val preferiti = m.luoghi.filter { it.preferito }
         if (preferiti.isNotEmpty()) {
-            Text(stringResource(R.string.preferiti), Modifier.padding(start = 4.dp, top = 8.dp), color = LocalColori.current.secondario, fontSize = 13.sp)
+            Titoletto(stringResource(R.string.preferiti))
             Tessere(preferiti, qui, ::vai) { preferito = it }
         }
-        Cestino(m) { scelta(); m.apriCestino() }
+        if (m.collegato) {
+            Titoletto("Telegram")
+            // Solo le ultime aperte: chi segue centinaia di canali li trova con la ricerca.
+            Tessere(m.chatRecenti.take(6), qui, ::vai)
+            RigaFonte(Icone.cerca, stringResource(R.string.tutte_chat), "${m.chat.size}") { scelta(); m.scegliChat = p }
+        } else if (m.telegram.telegram.disponibile) RigaFonte(Icone.aereo, "Telegram", "") { scelta(); m.accesso = p }
+        RigaFonte(Icone.cest, stringResource(R.string.cestino), if (m.cestinati.isEmpty()) "" else "${m.cestinati.size}") { scelta(); m.apriCestino() }
     }
     preferito?.let { FoglioPreferito(m, it) { preferito = null } }
 }
@@ -76,18 +82,18 @@ fun Volume(l: Luogo, qui: Boolean, vai: () -> Unit) {
 }
 
 @Composable
-fun Tessere(luoghi: List<Luogo>, qui: Luogo?, vai: (Luogo) -> Unit, tieni: ((Luogo) -> Unit)? = null) = BoxWithConstraints {
+fun Tessere(luoghi: List<Luogo>, qui: String?, vai: (Luogo) -> Unit, tieni: ((Luogo) -> Unit)? = null) = BoxWithConstraints {
     val c = LocalColori.current
     val perRiga = (maxWidth / 104.dp).toInt().coerceIn(2, 6)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (riga in luoghi.chunked(perRiga)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (l in riga) Column(
-                Modifier.weight(1f).height(74.dp).clip(RoundedCornerShape(15.dp)).background(if (l == qui) c.barra else c.superficie)
-                    .combinedClickable(role = Role.Button, onLongClick = tieni?.let { { it(l) } }) { vai(l) }.semantics { selected = l == qui }
+                Modifier.weight(1f).height(74.dp).clip(RoundedCornerShape(15.dp)).background(if (l.percorso == qui) c.barra else c.superficie)
+                    .combinedClickable(role = Role.Button, onLongClick = tieni?.let { { it(l) } }) { vai(l) }.semantics { selected = l.percorso == qui }
                     .padding(horizontal = 8.dp),
                 Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
             ) {
-                Icon(if (l.preferito) Icone.cart else l.icona, null, Modifier.size(24.dp), tint = c.segno)
+                Icon(l.icona, null, Modifier.size(24.dp), tint = c.segno)
                 Text(l.nome, color = c.testo, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             }
             repeat(perRiga - riga.size) { Spacer(Modifier.weight(1f)) }
@@ -96,16 +102,19 @@ fun Tessere(luoghi: List<Luogo>, qui: Luogo?, vai: (Luogo) -> Unit, tieni: ((Luo
 }
 
 @Composable
-private fun Cestino(m: Modello, apri: () -> Unit) {
+private fun Titoletto(testo: String) = Text(testo, Modifier.padding(start = 4.dp, top = 8.dp), color = LocalColori.current.secondario, fontSize = 13.sp)
+
+@Composable
+private fun RigaFonte(icona: ImageVector, nome: String, valore: String, apri: () -> Unit) {
     val c = LocalColori.current
     Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(15.dp)).background(c.superficie)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(c.superficie)
             .clickable(role = Role.Button, onClick = apri).padding(horizontal = 16.dp, vertical = 14.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
-        Icon(Icone.cest, null, Modifier.size(24.dp), tint = c.segno)
-        Text(stringResource(R.string.cestino), Modifier.weight(1f), color = c.testo, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-        if (m.cestinati.isNotEmpty()) Text("${m.cestinati.size}", color = c.secondario, fontSize = 15.sp)
+        Icon(icona, null, Modifier.size(24.dp), tint = c.segno)
+        Text(nome, Modifier.weight(1f), color = c.testo, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text(valore, color = c.secondario, fontSize = 15.sp)
     }
 }
 
@@ -144,10 +153,10 @@ private fun Linguetta(m: Modello, p: Pannello, mod: Modifier) {
             .padding(start = 11.dp, end = 7.dp),
         Arrangement.spacedBy(9.dp), Alignment.CenterVertically,
     ) {
-        Icon(if (fonte == null) Icone.fonti else if (fonte.preferito) Icone.cart else fonte.icona, null, Modifier.size(21.dp), tint = colore)
+        Icon(if (fonte == null) Icone.fonti else fonte.icona, null, Modifier.size(21.dp), tint = colore)
         Column(Modifier.weight(1f)) {
             Text(
-                if (cartella == null) stringResource(R.string.sorgenti) else if (inFonte) fonte!!.nome else File(cartella).name,
+                if (cartella == null) stringResource(R.string.sorgenti) else if (inFonte) fonte!!.nome else m.nome(cartella),
                 color = colore, fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
             )
             // Nella radice di una fonte basta il suo nome.
@@ -170,7 +179,7 @@ fun TastoFonte(m: Modello, p: Pannello, cartella: String) {
             .clickable(role = Role.Button) { m.scegliFonte = p }.semantics { contentDescription = cambia }.padding(start = 10.dp, end = 6.dp),
         Arrangement.spacedBy(3.dp), Alignment.CenterVertically,
     ) {
-        Icon(if (fonte == null || fonte.preferito) Icone.cart else fonte.icona, null, Modifier.size(21.dp), tint = c.segno)
+        Icon(fonte?.icona ?: Icone.cart, null, Modifier.size(21.dp), tint = c.segno)
         Icon(Icone.giuPiccolo, null, Modifier.size(16.dp), tint = c.secondario)
     }
 }

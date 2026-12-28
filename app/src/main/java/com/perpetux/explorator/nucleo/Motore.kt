@@ -1,6 +1,7 @@
 package com.perpetux.explorator.nucleo
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runInterruptible
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.nio.file.AccessDeniedException
@@ -176,6 +177,7 @@ class Motore(
                 r.conflitto == Conflitto.SOSTITUISCI -> { serve += maxOf(0, d - esistente.dimensione); picco = maxOf(picco, minOf(d, esistente.dimensione)) }
                 else -> Unit
             }
+            if (r.origine.occupa) picco = maxOf(picco, d)
             a = a.copy(totale = a.totale + maxOf(0, v.dimensione), fileTotali = a.fileTotali + 1)
         } else if (!inRadice || !dentroSeStessa(v)) {
             // Un errore qui si ripresenta, e si segnala, durante la copia.
@@ -211,15 +213,18 @@ class Motore(
                 if (r.azione == Azione.SPOSTA && tutto) r.origine.elimina(v.percorso)
                 return tutto
             }
-            var nome = v.nome
+            val partenza = a.fatti
+            val p = r.origine.prepara(v, respiro) { a = a.copy(fatti = partenza + it); avanza(a) }
+            val posto = r.arrivo.figlio(cartella, p.nome)
+            val gia = if (posto == bersaglio) esistente else r.arrivo.voce(posto)
+            var nome = p.nome
             var sostituisci = false
-            if (esistente != null) when {
-                seStesso || esistente.cartella || r.conflitto == Conflitto.TIENI_ENTRAMBI ||
-                    r.conflitto == Conflitto.SOSTITUISCI && giaArrivato(bersaglio) -> nome = libero(cartella, v)
+            if (gia != null) when {
+                seStesso || gia.cartella || r.conflitto != Conflitto.SOSTITUISCI || giaArrivato(posto) -> nome = libero(cartella, p)
                 else -> sostituisci = true
             }
             val prima = if (r.azione == Azione.SPOSTA) r.origine.voce(v.percorso) else null
-            val (arrivato, byte) = copiaFile(v, cartella, nome, sostituisci)
+            val (arrivato, byte) = copiaFile(p, cartella, nome, sostituisci, partenza)
             if (r.azione == Azione.SPOSTA) {
                 if (!eliminabile(v, prima, arrivato, byte)) throw IOException(v.percorso)
                 r.origine.elimina(v.percorso)
@@ -241,8 +246,9 @@ class Motore(
     }
 
     /** Restituisce il percorso d'arrivo e i byte scritti. */
-    private suspend fun copiaFile(v: Voce, cartella: String, nome: String, sostituisci: Boolean): Pair<String, Long> {
-        val partenza = a.fatti
+    private suspend fun copiaFile(v: Voce, cartella: String, nome: String, sostituisci: Boolean, partenza: Long): Pair<String, Long> {
+        // Ciò che si è già contato scaricando non torna indietro mentre si copia.
+        val scaricati = a.fatti
         val s = r.arrivo.scrivi(cartella, nome, sostituisci)
         var confermato = false
         try {
@@ -251,11 +257,11 @@ class Motore(
                 val pezzo = ByteArray(256 * 1024)
                 while (true) {
                     respiro()
-                    val n = i.read(pezzo)
+                    val n = runInterruptible { i.read(pezzo) }
                     if (n < 0) break
                     s.flusso.write(pezzo, 0, n)
                     letti += n
-                    a = a.copy(fatti = partenza + letti)
+                    a = a.copy(fatti = maxOf(scaricati, partenza + letti))
                     avanza(a)
                 }
             }

@@ -12,6 +12,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.SecureFlagPolicy
 import com.perpetux.explorator.Luogo
 import com.perpetux.explorator.Modello
 import com.perpetux.explorator.R
@@ -31,12 +33,15 @@ import com.perpetux.explorator.nucleo.Azione
 import com.perpetux.explorator.nucleo.Motivo
 import com.perpetux.explorator.nucleo.Voce
 import com.perpetux.explorator.salva.FonteCondivisa
+import com.perpetux.explorator.telegram.diTelegram
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Foglio(chiudi: () -> Unit, contenuto: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(
+fun Foglio(chiudi: () -> Unit, segreto: Boolean = false, contenuto: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(
     chiudi, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = LocalColori.current.sfondo,
+    // Un foglio segreto non finisce in schermate, registrazioni e app recenti.
+    properties = ModalBottomSheetProperties(securePolicy = if (segreto) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit),
 ) { Column(Modifier.padding(bottom = 12.dp), content = contenuto) }
 
 @Composable
@@ -64,7 +69,7 @@ fun FoglioFalliti(m: Modello) {
             LazyColumn(Modifier.weight(1f, fill = false).padding(top = 8.dp)) {
                 items(errori) { e ->
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 7.dp)) {
-                        Text(File(e.percorso).name, color = c.testo, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                        Text(m.nome(e.percorso), color = c.testo, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                         Text(
                             listOfNotNull(stringResource(motivo(e.motivo)), File(e.percorso).parent?.let(m::leggibile)).joinToString(" · "),
                             color = c.secondario, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
@@ -110,8 +115,8 @@ fun FoglioDettagli(m: Modello, voci: List<Voce>, chiudi: () -> Unit) {
             if (sola != null) {
                 if (sola.estensione.isNotEmpty()) Dato(R.string.tipo, sola.estensione.uppercase())
                 if (sola.data > 0) Dato(R.string.modificato, DateUtils.formatDateTime(contesto, sola.data, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_SHOW_TIME))
-                Dato(R.string.percorso, sola.percorso)
-                Comandi(R.string.copia_percorso, Icone.copia) { m.copiaTesto(contesto, sola.percorso); chiudi() }
+                Dato(R.string.percorso, if (diTelegram(sola.percorso)) m.leggibile(sola.percorso) else sola.percorso)
+                if (!diTelegram(sola.percorso)) Comandi(R.string.copia_percorso, Icone.copia) { m.copiaTesto(contesto, sola.percorso); chiudi() }
             }
         }
     }

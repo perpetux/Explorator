@@ -50,6 +50,7 @@ private val Sezione.titolo
         Sezione.PANNELLI -> R.string.pannelli
         Sezione.TRASFERIMENTI -> R.string.copia_sposta
         Sezione.CESTINO -> R.string.cestino
+        Sezione.TELEGRAM -> R.string.telegram
         Sezione.INFORMAZIONI -> R.string.informazioni
     }
 
@@ -60,6 +61,7 @@ private val Sezione.icona: ImageVector
         Sezione.PANNELLI -> Icone.due
         Sezione.TRASFERIMENTI -> Icone.copia
         Sezione.CESTINO -> Icone.cest
+        Sezione.TELEGRAM -> Icone.aereo
         Sezione.INFORMAZIONI -> Icone.info
     }
 
@@ -105,7 +107,7 @@ private fun Pagina(mod: Modifier, contenuto: @Composable ColumnScope.() -> Unit)
 private fun Sezioni(m: Modello, aperta: Sezione?) {
     val c = LocalColori.current
     val si = stringResource(R.string.due_pannelli)
-    for (s in Sezione.entries) {
+    for (s in Sezione.entries) if (s != Sezione.TELEGRAM || m.telegram.telegram.disponibile) {
         // Sotto il titolo i valori scelti, così spesso non serve entrare.
         val valori = when (s) {
             Sezione.ASPETTO -> listOfNotNull(stringResource(temi[m.tema.ordinal]), nomeLingua(LocalContext.current))
@@ -117,6 +119,7 @@ private fun Sezioni(m: Modello, aperta: Sezione?) {
             Sezione.CESTINO -> listOf(
                 if (!m.usaCestino) stringResource(R.string.spento) else if (m.giorniCestino == 0) stringResource(R.string.mai) else m.plurale(R.plurals.giorni, m.giorniCestino),
             )
+            Sezione.TELEGRAM -> listOf(stringResource(if (m.collegato) R.string.collegato else R.string.non_collegato))
             Sezione.INFORMAZIONI -> listOf(BuildConfig.VERSION_NAME)
         }
         val qui = s == aperta
@@ -155,6 +158,12 @@ private fun Contenuto(m: Modello, s: Sezione) = when (s) {
         Etichetta(R.string.svuota_dopo)
         Fila { for (g in giorni) Opzione(if (g == 0) stringResource(R.string.mai) else m.plurale(R.plurals.giorni, g), m.giorniCestino == g) { m.scegliGiorniCestino(g) } }
         Azione(R.string.apri_cestino, m.plurale(R.plurals.elementi, m.cestinati.size)) { m.chiudiImpostazioni(); m.apriCestino() }
+    }
+    Sezione.TELEGRAM -> Riquadro {
+        var conferma by remember { mutableStateOf(false) }
+        if (m.collegato) Azione(R.string.esci_telegram) { conferma = true }
+        else Azione(R.string.accedi) { m.chiudiImpostazioni(); m.accesso = m.pannelli[m.attivo] }
+        if (conferma) Scelta(stringResource(R.string.esci_telegram) + "?", { conferma = false }, R.string.esci to { m.esciTelegram() })
     }
     Sezione.INFORMAZIONI -> Informazioni()
 }

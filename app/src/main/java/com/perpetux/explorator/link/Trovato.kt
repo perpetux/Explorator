@@ -1,0 +1,99 @@
+package com.perpetux.explorator.link
+
+import com.perpetux.explorator.salva.nomeSicuro
+import org.json.JSONObject
+
+/** Come si prende un file trovato in una pagina. */
+sealed interface Come {
+    /** Indirizzo del file; con [audio] sono due file da unire in [unione]. */
+    data class Diretto(
+        val indirizzo: String, val intestazioni: Map<String, String> = emptyMap(),
+        val audio: String? = null, val intestazioniAudio: Map<String, String> = emptyMap(), val unione: String? = null,
+    ) : Come
+
+    /** Lo scarica yt-dlp dalla pagina [link]. Senza [formato] sceglie il migliore entro [altezza] (0: nessun limite). */
+    data class Ytdlp(
+        val link: String, val formato: String? = null, val unione: String? = null, val estensione: String? = null,
+        val altezza: Int = 0, val audio: Boolean = false,
+    ) : Come
+}
+
+/** [byte] è -1 se non si sa. [altezza] è 0 per ciò che non è un video. */
+data class Formato(val nome: String, val estensione: String, val byte: Long, val audio: Boolean, val altezza: Int, val come: Come)
+
+data class Oggetto(val nome: String, val estensione: String, val tipo: String, val miniatura: String?, val come: Come)
+
+data class Sottotitolo(val lingua: String, val nome: String, val automatico: Boolean, val estensione: String, val indirizzo: String)
+
+/** Contenuto di una pagina: un file in uno o più [formati], oppure più [oggetti]. */
+data class Trovato(
+    val titolo: String, val miniatura: String?, val formati: List<Formato>, val oggetti: List<Oggetto>, val sottotitoli: List<Sottotitolo>,
+) {
+    val vuoto get() = formati.isEmpty() && oggetti.isEmpty()
+    /** Negli elenchi di video la qualità si sceglie per tutti insieme. */
+    val daScegliere get() = oggetti.any { it.come is Come.Ytdlp && !it.come.audio }
+}
+
+private fun JSONObject.testo(k: String) = if (isNull(k)) null else optString(k).ifBlank { null }
+private fun JSONObject.elenco(k: String) = optJSONArray(k)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+private fun JSONObject.mappa(k: String) = optJSONObject(k)?.let { o -> o.keys().asSequence().associateWith { o.optString(it) } }.orEmpty()
+private fun JSONObject.lungo(k: String) = if (isNull(k)) -1 else optLong(k, -1)
+private fun estensione(s: String?) = s.orEmpty().lowercase().filter { it in 'a'..'z' || it in '0'..'9' }.take(8)
+private fun pagina(s: String?) = s?.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
+
+private fun diretto(f: JSONObject): Come.Diretto? = pagina(f.testo("media_url"))?.let {
+    Come.Diretto(it, f.mappa("http_headers"), pagina(f.testo("audio_media_url")), f.mappa("audio_http_headers"), f.testo("mux_format"))
+}
+
+/** Legge la risposta dell'estrattore di UniDown per la pagina [link]. */
+fun leggiTrovato(d: JSONObject, link: String): Trovato {
+    val ytdlp = d.optString("extractor") == "yt_dlp"
+    val titolo = d.testo("title") ?: "File"
+    // Il primo di ogni qualità è il migliore: gli altri sono varianti dello stesso video.
+    val formati = d.elenco("formats").filter { it.optString("category") != "video_only" }.mapNotNull { f ->
+        val id = f.optString("format_id")
+        val est = estensione(f.testo("ext")).ifEmpty { "mp4" }
+        val come = if (ytdlp && id != "original") Come.Ytdlp(link, id, f.testo("mux_format"), est) else diretto(f) ?: return@mapNotNull null
+        val audio = f.optString("category") == "audio"
+        val altezza = if (f.isNull("height")) 0 else f.optInt("height")
+        val veloce = f.optDouble("fps", 0.0).takeIf { it > 30 }?.toInt()?.toString().orEmpty()
+        val qualita = if (audio) f.optDouble("abr", 0.0).takeIf { it > 0 }?.let { "${it.toInt()} kbps" } else if (altezza > 0) "${altezza}p$veloce" else null
+        Formato(listOfNotNull(qualita, est.uppercase()).joinToString(" · "), est, f.lungo("filesize_bytes"), audio, altezza, come)
+    }.distinctBy { if (it.audio) "a" + it.estensione else it.nome.substringBefore(" · ") }
+    val oggetti = d.elenco("items").filter { it.optBoolean("is_available", true) }.mapNotNull { o ->
+        val tipo = o.optString("media_type")
+        val dentro = o.elenco("formats").firstOrNull { it.optString("category") != "video_only" }
+        val est = estensione(dentro?.testo("ext") ?: o.testo("ext"))
+        val indirizzo = pagina(o.testo("url"))
+        val come = when {
+            dentro != null -> diretto(dentro)
+            indirizzo == null -> null
+            ytdlp && est.isEmpty() -> Come.Ytdlp(indirizzo, audio = tipo == "audio")
+            else -> Come.Diretto(indirizzo, o.mappa("http_headers"))
+        } ?: return@mapNotNull null
+        val ripiego = when (tipo) { "audio" -> "m4a"; "image" -> "jpg"; "gif" -> "gif"; else -> "mp4" }
+        Oggetto(o.testo("title") ?: titolo, est.ifEmpty { ripiego }, tipo, pagina(o.testo("thumbnail_url")), come)
+    }
+    val sottotitoli = d.elenco("subtitles").mapNotNull { s ->
+        val u = pagina(s.testo("url")) ?: return@mapNotNull null
+        Sottotitolo(s.optString("language"), s.testo("language_name") ?: s.optString("language"), s.optBoolean("is_auto"), estensione(s.testo("ext")).ifEmpty { "vtt" }, u)
+    }
+    return Trovato(titolo, pagina(d.testo("thumbnail_url")), formati, oggetti, sottotitoli)
+}
+
+/** Quelli scritti da una persona prima degli automatici; nella lingua del telefono, altrimenti in inglese. */
+fun Trovato.sottotitolo(lingua: String): Sottotitolo? = listOf(false, true).firstNotNullOfOrNull { auto ->
+    val s = sottotitoli.filter { it.automatico == auto }
+    fun di(l: String) = s.firstOrNull { it.lingua.substringBefore('-') == l }
+    di(lingua) ?: di("en") ?: s.firstOrNull().takeIf { !auto }
+}
+
+/** Nome di file da un titolo. */
+fun nomeDaTitolo(titolo: String, estensione: String): String =
+    nomeSicuro(titolo.replace('/', '-').replace('\\', '-').replace('\n', ' ').take(120), "File") + if (estensione.isEmpty()) "" else ".$estensione"
+
+private val LINK = Regex("https?://[^\\s<>\"]+", RegexOption.IGNORE_CASE)
+
+/** Primo indirizzo nel testo condiviso: molte app ci mettono intorno una frase. */
+fun linkNel(testo: String): String? =
+    LINK.find(testo)?.value?.trimEnd('.', ',', ';', ':', '!', ')', ']', '»', '\'')?.takeIf { it.length > 10 }

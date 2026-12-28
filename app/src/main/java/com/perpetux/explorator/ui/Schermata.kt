@@ -79,7 +79,7 @@ fun Benvenuto(chiedi: () -> Unit) {
 @Composable
 fun Modifier.destinazione(m: Modello, chiave: Any, cartella: String?): Modifier {
     DisposableEffect(chiave, cartella) { onDispose { m.bersagli.remove(chiave) } }
-    return if (cartella == null) this
+    return if (cartella == null || m.fonteDi(cartella).solaLettura) this
     else onGloballyPositioned { m.bersagli[chiave] = it.boundsInRoot() to cartella }
 }
 
@@ -159,6 +159,9 @@ fun Schermata(m: Modello, chiediNotifiche: () -> Unit) = CompositionLocalProvide
         if (m.cestino || m.impostazioni) SnackbarHost(avvisi, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
     }
     FoglioFonti(m)
+    FoglioAccesso(m)
+    FoglioChat(m)
+    AvvisoPubblicita(m)
     Dialoghi(m)
 }
 
@@ -278,6 +281,6 @@ private fun BarraIncolla(m: Modello, p: Pannello) = Barra {
         m.plurale(R.plurals.elementi, n), Modifier.weight(1f).padding(start = 18.dp),
         color = LocalColori.current.testo, fontSize = 15.sp,
     )
-    if (p.cartella != null) Comando(Icone.incolla, stringResource(R.string.incolla)) { m.incolla(p) }
+    if (p.cartella?.let { !m.fonteDi(it).solaLettura } == true) Comando(Icone.incolla, stringResource(R.string.incolla)) { m.incolla(p) }
     Comando(Icone.chiudi, stringResource(R.string.annulla)) { m.appunti = null }
 }

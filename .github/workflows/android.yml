@@ -23,8 +23,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.10.2' }
 
+      # TDLib (licenza Boost) compilata per Sintonia: la versione è fissata dall'impronta.
+      - name: Telegram
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          TDLIB: ba53e6aefe05047ca11c476bfad519c5d580e7d5
+          IMPRONTA: b13d2bdcfb0c673499887431be2a711d6def44cb535cd68fae062f7cb64e55ed
+        run: |
+          curl -fsSL --retry 3 -o /tmp/tdlib.zip "https://github.com/perpetux/Sintonia/releases/download/tdlib/tdlib-$TDLIB.zip"
+          echo "$IMPRONTA  /tmp/tdlib.zip" | sha256sum -c
+          unzip -q /tmp/tdlib.zip -d /tmp/td
+          for a in arm64-v8a x86_64; do mkdir -p "app/src/main/jniLibs/$a"; cp /tmp/td/tdlib/libs/$a/*.so "app/src/main/jniLibs/$a/"; done
+          ls -l app/src/main/jniLibs/*
+          python3 .github/scripts/chiave.py
+
       - name: Test e APK
-        run: gradle --no-daemon testDebugUnitTest assembleRelease -PnumeroBuild=${{ github.run_number }}
+        run: gradle --no-daemon testDebugUnitTest assembleRelease :app:assembleProva -PnumeroBuild=${{ github.run_number }}
 
       - name: Firma
         env:
@@ -32,20 +47,27 @@ jobs:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk allineato.apk
+          # Per i telefoni arm64; x86_64 serve solo all'emulatore e non si pubblica.
           NOME="explorator-$(sed -n 's/^versione=//p' gradle.properties)-${GITHUB_RUN_NUMBER}.apk"
           if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
             echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/chiave.p12"
-            "$BT/apksigner" sign --ks "$RUNNER_TEMP/chiave.p12" --ks-type PKCS12 --ks-pass env:KS_PASS --out "$NOME" allineato.apk
-            rm "$RUNNER_TEMP/chiave.p12"
             echo "FIRMA=chiave definitiva" >> "$GITHUB_ENV"
           else
-            keytool -genkeypair -keystore prova.p12 -storetype PKCS12 -storepass prova-prova -alias prova \
+            KS_PASS=prova-prova
+            keytool -genkeypair -keystore "$RUNNER_TEMP/chiave.p12" -storetype PKCS12 -storepass "$KS_PASS" -alias prova \
               -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Explorator test"
-            "$BT/apksigner" sign --ks prova.p12 --ks-type PKCS12 --ks-pass pass:prova-prova --out "$NOME" allineato.apk
             echo "FIRMA=chiave di prova, disinstallare la versione precedente" >> "$GITHUB_ENV"
           fi
-          "$BT/apksigner" verify "$NOME"
+          firma() {
+            "$BT/zipalign" -f -P 16 4 "app/build/outputs/apk/release/app-$1-release-unsigned.apk" allineato.apk
+            "$BT/apksigner" sign --ks "$RUNNER_TEMP/chiave.p12" --ks-type PKCS12 --ks-pass env:KS_PASS --out "$2" allineato.apk
+            "$BT/apksigner" verify "$2"
+          }
+          export KS_PASS
+          firma arm64-v8a "$NOME"
+          firma x86_64 emulatore.apk
+          rm "$RUNNER_TEMP/chiave.p12"
+          ls -l ./*.apk
           echo "APK=$NOME" >> "$GITHUB_ENV"
 
       - name: Prepara emulatore e foto di esempio
@@ -65,7 +87,10 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
-          script: python3 prove/emulatore.py "$APK" schermate
+          script: |
+            python3 prove/emulatore.py emulatore.apk schermate
+            python3 prove/link.py emulatore.apk schermate
+            python3 prove/telegram.py app/build/outputs/apk/prova/app-x86_64-prova.apk schermate
 
       - uses: actions/upload-artifact@v4
         if: always()

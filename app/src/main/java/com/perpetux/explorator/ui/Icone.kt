@@ -48,6 +48,8 @@ object Icone {
     val giuPiccolo = icona("M7 10l5 5 5-5")
     val fonti = icona("M4 5h16v5H4zM4 14h16v5H4zM7 7.500h.01M7 16.500h.01")
     val scambia = icona("M4 9h15M15 5l4 4-4 4M20 15H5M9 11l-4 4 4 4")
+    val gruppo = icona("M9 5a3 3 0 1 1 0 6 3 3 0 0 1 0-6M3 19c0-3.500 2.700-5.500 6-5.500s6 2 6 5.500M16 5.300a3 3 0 0 1 0 5.400M17.500 13.800c2.200.7 3.500 2.500 3.500 5.200")
+    val segnalibro = icona("M7 4h10v16l-5-4-5 4z")
     val piu = icona("M12 5v14M5 12h14")
     val copia = icona("M8 8h12v12H8zM16 8V4H4v12h4")
     val sposta = icona("M4 12h15M13 6l6 6-6 6")

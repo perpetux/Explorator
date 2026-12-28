@@ -27,6 +27,17 @@ class MainActivity : AttivitaFile() {
 
     override fun pronta(appenaConcesso: Boolean) = m.avvia(appenaConcesso)
 
+    override fun onStart() {
+        super.onStart()
+        (application as App).telegram.telegram.inPrimoPiano()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        val app = application as App
+        app.telegram.telegram.inSecondoPiano { app.coda.lavori.value.isNotEmpty() }
+    }
+
     private fun cartella(i: Intent) { i.getStringExtra(CARTELLA)?.let(m::mostra) }
 
     /** Alla prima operazione: serve solo per vedere l'avanzamento nella tendina. */

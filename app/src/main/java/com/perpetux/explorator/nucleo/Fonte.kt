@@ -26,11 +26,22 @@ interface Scrittura {
  * Pannelli e coda conoscono solo questa interfaccia. Le funzioni lanciano IOException.
  */
 interface Fonte {
+    /** Vero se si può solo guardare e copiare via. */
+    val solaLettura: Boolean get() = false
+    /** Vero se leggere un file occupa per un po' lo stesso spazio anche sul telefono. */
+    val occupa: Boolean get() = false
     fun elenca(cartella: String): List<Voce>
+    /** Come [elenca]; una fonte lenta passa a [mostra] ciò che ha trovato fino a quel momento. */
+    fun segui(cartella: String, mostra: (List<Voce>) -> Unit): List<Voce> = elenca(cartella)
     fun voce(percorso: String): Voce?
     /** Vero se i due percorsi portano allo stesso file, anche se scritti in modo diverso ("foto" e "Foto"). */
     fun stesso(a: String, b: String): Boolean = a == b
     fun figlio(cartella: String, nome: String): String
+    /**
+     * Prima di leggere un file: una fonte che deve scaricarlo lo fa qui, dicendo ad [avanza] i byte arrivati.
+     * Restituisce la voce com'è davvero: nome e dimensione possono cambiare.
+     */
+    suspend fun prepara(v: Voce, respiro: suspend () -> Unit, avanza: (Long) -> Unit): Voce = v
     fun leggi(percorso: String): InputStream
     fun scrivi(cartella: String, nome: String, sostituisci: Boolean): Scrittura
     fun creaCartella(cartella: String, nome: String): String

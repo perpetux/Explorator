@@ -125,6 +125,12 @@
     <string name="salvato_in">Saved to %1$s</string>
     <string name="salvataggio_interrotto">Saving interrupted</string>
     <string name="niente_da_salvare">Nothing to save</string>
+    <string name="collegamento">Link</string>
+    <string name="audio">Audio</string>
+    <string name="migliore">Best quality</string>
+    <string name="sottotitoli">Subtitles</string>
+    <string name="scarica_link">Download from link</string>
+    <string name="deseleziona_tutto">Deselect all</string>
     <string name="intervallo">Select range</string>
     <string name="scegli_uno">Choose file</string>
     <string name="scegli_piu">Choose files</string>
@@ -138,6 +144,27 @@
         <item quantity="one">%d item moved</item>
         <item quantity="other">%d items moved</item>
     </plurals>
+    <string name="telegram" translatable="false">Telegram</string>
+    <string name="salvati">Saved Messages</string>
+    <string name="tutte_chat">All chats</string>
+    <string name="collegato">Connected</string>
+    <string name="non_collegato">Not connected</string>
+    <string name="accedi">Log in</string>
+    <string name="esci_telegram">Log out of Telegram</string>
+    <string name="esci">Log out</string>
+    <string name="numero">Phone number</string>
+    <string name="codice_accesso">Login code</string>
+    <string name="password">Two-step verification password</string>
+    <string name="continua">Continue</string>
+    <string name="numero_errato">Invalid number</string>
+    <string name="codice_errato">Wrong code</string>
+    <string name="password_errata">Wrong password</string>
+    <string name="riprova_tra">Try again in %1$s</string>
+    <string name="sponsorizzato">Sponsored</string>
+    <string name="consigliato">Recommended</string>
+    <string name="avviso_pubblicita">Public channels may contain advertising. It is managed by Telegram: Explorator has no control over it.</string>
+    <string name="ho_capito">Got it</string>
+    <string name="accesso_no">Login not possible</string>
     <plurals name="elementi">
         <item quantity="one">%d item</item>
         <item quantity="other">%d items</item>

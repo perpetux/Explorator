@@ -25,7 +25,8 @@ fun List<Luogo>.volume(percorso: String) = filter { it.volume && (percorso + "/"
 /** Percorso come lo legge una persona: il volume per nome. */
 fun List<Luogo>.leggibile(percorso: String) = volume(percorso)?.let { it.nome + percorso.removePrefix(it.percorso) } ?: percorso
 
-fun cercaLuoghi(c: Context, preferiti: List<String>): List<Luogo> {
+/** [altrove] riconosce i preferiti che non sono cartelle del telefono. */
+fun cercaLuoghi(c: Context, preferiti: List<String>, altrove: (String) -> Luogo? = { null }): List<Luogo> {
     val interna = Environment.getExternalStorageDirectory()
     fun volume(f: File, nome: String, i: ImageVector) = Luogo(f.path, nome, i, f.totalSpace, f.usableSpace, true)
     val r = mutableListOf(volume(interna, c.getString(R.string.telefono), Icone.tel))
@@ -43,7 +44,10 @@ fun cercaLuoghi(c: Context, preferiti: List<String>): List<Luogo> {
     cartella(Environment.DIRECTORY_DCIM, R.string.foto, Icone.img)
     cartella(Environment.DIRECTORY_DOWNLOADS, R.string.download, Icone.scarica)
     cartella(Environment.DIRECTORY_DOCUMENTS, R.string.documenti, Icone.doc)
-    for (p in preferiti) if (r.none { it.percorso == p } && File(p).isDirectory) r += Luogo(p, File(p).name, Icone.stella, preferito = true)
+    for (p in preferiti) if (r.none { it.percorso == p }) {
+        val l = altrove(p) ?: if (File(p).isDirectory) Luogo(p, File(p).name, Icone.cart, preferito = true) else null
+        if (l != null) r += l
+    }
     return r
 }
 

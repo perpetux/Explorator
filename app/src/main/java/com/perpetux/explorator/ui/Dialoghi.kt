@@ -1,5 +1,6 @@
 package com.perpetux.explorator.ui
 
+import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +41,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardType
+import com.perpetux.explorator.link.linkNel
+import com.perpetux.explorator.salva.SalvaActivity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,7 +74,7 @@ fun Scelta(titolo: String, chiudi: () -> Unit, vararg scelte: Pair<Int, () -> Un
 fun Dialoghi(m: Modello) {
     FoglioFalliti(m)
     m.rilascio?.let { (t, dove) ->
-        val nome = m.luoghi.firstOrNull { it.percorso == dove }?.nome ?: File(dove).name
+        val nome = m.luoghi.firstOrNull { it.percorso == dove }?.nome ?: m.nome(dove)
         Scelta(
             m.plurale(R.plurals.elementi, t.percorsi.size) + " → " + nome, { m.rilascio = null },
             R.string.copia to { m.chiedi(Azione.COPIA, t.percorsi, dove) },
@@ -107,6 +111,30 @@ fun ChiediNome(titolo: Int, conferma: Int, iniziale: String, chiudi: () -> Unit,
             )
         },
         confirmButton = { TextButton({ ok() }, enabled = valido) { Text(stringResource(conferma)) } },
+        dismissButton = { TextButton(chiudi) { Text(stringResource(R.string.annulla)) } },
+    )
+}
+
+/** Se negli appunti c'è un indirizzo è già scritto. */
+@Composable
+private fun ChiediLink(chiudi: () -> Unit, fatto: (String) -> Unit) {
+    val contesto = LocalContext.current
+    var testo by remember {
+        val a = contesto.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+        mutableStateOf(a?.let(::linkNel).orEmpty())
+    }
+    val buono = linkNel(testo)
+    fun ok() { buono?.let { chiudi(); fatto(it) } }
+    AlertDialog(
+        onDismissRequest = chiudi,
+        title = { Text(stringResource(R.string.scarica_link)) },
+        text = {
+            OutlinedTextField(
+                testo, { testo = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("https://") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go), keyboardActions = KeyboardActions { ok() },
+            )
+        },
+        confirmButton = { TextButton({ ok() }, enabled = buono != null) { Text(stringResource(R.string.cerca)) } },
         dismissButton = { TextButton(chiudi) { Text(stringResource(R.string.annulla)) } },
     )
 }
@@ -182,12 +210,15 @@ fun MenuPannello(m: Modello, p: Pannello, vista: Boolean) {
     val c = LocalColori.current
     var aperto by remember { mutableStateOf(false) }
     var nuova by remember { mutableStateOf(false) }
+    var link by remember { mutableStateOf(false) }
+    val contesto = LocalContext.current
     Tasto(Icone.menu, stringResource(R.string.menu)) { aperto = true }
     if (aperto) ModalBottomSheet(
         { aperto = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.sfondo,
     ) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
-            Comandi(R.string.nuova_cartella, Icone.piu) { aperto = false; nuova = true }
+            if (p.cartella?.let { m.fonteDi(it).solaLettura } == false) Comandi(R.string.nuova_cartella, Icone.piu) { aperto = false; nuova = true }
+            Comandi(R.string.scarica_link, Icone.scarica) { aperto = false; link = true }
             Comandi(R.string.seleziona_tutto, Icone.tutto) { aperto = false; p.selezione = p.voci.mapTo(HashSet()) { it.percorso } }
             p.cartella?.let { x ->
                 val gia = x in m.preferiti
@@ -210,6 +241,7 @@ fun MenuPannello(m: Modello, p: Pannello, vista: Boolean) {
         }
     }
     if (nuova) ChiediNome(R.string.nuova_cartella, R.string.crea, "", { nuova = false }) { m.creaCartella(p, it) }
+    if (link) ChiediLink({ link = false }) { SalvaActivity.apri(contesto, it, p.cartella?.takeIf { x -> !m.fonteDi(x).solaLettura }) }
 }
 
 @Composable
@@ -218,19 +250,20 @@ fun BarraAzioni(m: Modello, p: Pannello, due: Boolean) {
     var rinomina by remember { mutableStateOf<String?>(null) }
     var elimina by remember { mutableStateOf<List<String>?>(null) }
     val scelti = p.selezione.toList()
-    val altra = m.pannelli[1 - p.numero].cartella?.takeIf { due && it != p.cartella }
+    val altra = m.pannelli[1 - p.numero].cartella?.takeIf { due && it != p.cartella && !m.fonteDi(it).solaLettura }
+    val ferma = p.cartella?.let { m.fonteDi(it).solaLettura } == true
     // Con l'altro pannello aperto si va dritti lì; altrimenti si sceglie dove incollare.
     fun porta(a: Azione) {
         if (altra != null) m.chiedi(a, scelti, altra) else { m.appunti = Appunti(a, scelti); p.selezione = emptySet() }
     }
     Barra {
         Comando(Icone.copia, stringResource(R.string.copia)) { porta(Azione.COPIA) }
-        Comando(Icone.sposta, stringResource(R.string.sposta)) { porta(Azione.SPOSTA) }
-        if (scelti.size == 1) Comando(Icone.matita, stringResource(R.string.rinomina)) { rinomina = scelti[0] }
+        if (!ferma) Comando(Icone.sposta, stringResource(R.string.sposta)) { porta(Azione.SPOSTA) }
+        if (!ferma && scelti.size == 1) Comando(Icone.matita, stringResource(R.string.rinomina)) { rinomina = scelti[0] }
         if (p.voci.none { it.cartella && it.percorso in p.selezione }) {
             Comando(Icone.condividi, stringResource(R.string.condividi)) { m.condividi(contesto, scelti) }
         }
-        Comando(Icone.cest, stringResource(R.string.elimina)) { if (m.usaCestino) m.elimina(scelti) else elimina = scelti }
+        if (!ferma) Comando(Icone.cest, stringResource(R.string.elimina)) { if (m.usaCestino) m.elimina(scelti) else elimina = scelti }
     }
     rinomina?.let { r ->
         ChiediNome(R.string.rinomina, R.string.rinomina, File(r).name, { rinomina = null }) { m.rinomina(r, it) }
