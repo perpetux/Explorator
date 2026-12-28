@@ -1,5 +1,17 @@
-# chiave.c lo scrive .github/scripts/chiave.py durante la build.
 cmake_minimum_required(VERSION 3.10)
-project(chiave C)
-add_library(chiave SHARED chiave.c)
-target_link_options(chiave PRIVATE "-Wl,-z,max-page-size=16384")
+project(explorator C)
+# chiave.c lo scrive .github/scripts/chiave.py durante la build.
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/chiave.c)
+  add_library(chiave SHARED chiave.c)
+  target_link_options(chiave PRIVATE "-Wl,-z,max-page-size=16384")
+endif()
+# LAME 3.100 (LGPL-2.0-or-later), scaricato da .github/scripts/lame.sh.
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/lame/libmp3lame)
+  file(GLOB LAME lame/libmp3lame/*.c)
+  add_library(mp3 SHARED mp3/mp3.c ${LAME})
+  target_include_directories(mp3 PRIVATE mp3 lame/include lame/libmp3lame)
+  target_compile_definitions(mp3 PRIVATE HAVE_CONFIG_H)
+  target_compile_options(mp3 PRIVATE -O3 -w)
+  target_link_libraries(mp3 m)
+  target_link_options(mp3 PRIVATE "-Wl,-z,max-page-size=16384")
+endif()

@@ -38,7 +38,7 @@ fun unisci(video: File, audio: File, arrivo: File, formato: String) {
 
 private fun massimo(f: MediaFormat) = if (f.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) f.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) else 0
 
-private fun traccia(e: MediaExtractor, tipo: String): MediaFormat {
+internal fun traccia(e: MediaExtractor, tipo: String): MediaFormat {
     for (i in 0 until e.trackCount) {
         val f = e.getTrackFormat(i)
         if (f.getString(MediaFormat.KEY_MIME).orEmpty().startsWith(tipo)) { e.selectTrack(i); return f }

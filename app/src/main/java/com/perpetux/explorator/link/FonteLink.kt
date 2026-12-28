@@ -14,8 +14,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 
-/** [byte] è -1 se non si sa; il nome è quello da dare al file. */
-data class DaScaricare(val nome: String, val byte: Long, val come: Come)
+/** [byte] è -1 se non si sa; il nome è quello da dare al file. Con [brano] l'audio diventa un MP3. */
+data class DaScaricare(val nome: String, val byte: Long, val come: Come, val brano: Brano? = null)
 
 /** Ciò che si è scelto da una pagina, eventualmente in una cartella [dentro]. Ogni file si scarica nella cache, poi il motore lo copia. */
 class FonteLink(voci: List<DaScaricare>, private val dentro: String?, cache: File, private val motori: Motori) : Fonte {
@@ -38,17 +38,20 @@ class FonteLink(voci: List<DaScaricare>, private val dentro: String?, cache: Fil
     override fun figlio(cartella: String, nome: String) = if (cartella.isEmpty()) nome else "$cartella/$nome"
 
     override suspend fun prepara(v: Voce, respiro: suspend () -> Unit, avanza: (Long) -> Unit): Voce {
-        val come = voci[v.percorso]?.come ?: throw FileNotFoundException(v.percorso)
+        val voce = voci[v.percorso] ?: throw FileNotFoundException(v.percorso)
+        val come = voce.come
         val posto = File(mia, voci.keys.indexOf(v.percorso).toString()).apply { mkdirs() }
         try {
-            val f = when (come) {
-                is Come.Diretto -> diretto(come, posto, respiro, avanza)
-                is Come.Ytdlp -> try { ytdlp(come, posto, respiro, avanza) } catch (e: IOException) {
+            val mp3 = voce.brano != null
+            val (preso, dati) = when (come) {
+                is Come.Diretto -> diretto(come, posto, respiro, avanza) to null
+                is Come.Ytdlp -> try { ytdlp(come, mp3, posto, respiro, avanza) } catch (e: IOException) {
                     // Il sito può essere cambiato: si riprova una volta con un motore più nuovo.
                     if (!motori.aggiornaPerErrore()) throw e
-                    ytdlp(come, posto, respiro, avanza)
+                    ytdlp(come, mp3, posto, respiro, avanza)
                 }
             }
+            val f = if (voce.brano != null) musica(preso, voce.brano.con(dati), posto, respiro) else preso
             arrivati[v.percorso] = f
             lunghezze[v.percorso] = f.length()
             // Di un elenco di video si conosce il tipo solo alla fine.
@@ -78,15 +81,27 @@ class FonteLink(voci: List<DaScaricare>, private val dentro: String?, cache: Fil
         return f
     }
 
-    private suspend fun ytdlp(x: Come.Ytdlp, posto: File, respiro: suspend () -> Unit, avanza: (Long) -> Unit): File {
+    private suspend fun musica(preso: File, b: Brano, posto: File, respiro: suspend () -> Unit): File {
+        val immagine = b.copertina?.let { u ->
+            val i = File(posto, "copertina")
+            try { withTimeoutOrNull(20_000) { scaricaFile(u, emptyMap(), i, respiro) {}; copertina(i) } } catch (_: IOException) { null } finally { i.delete() }
+        }
+        val f = File(posto, "brano.mp3")
+        inMp3(preso, f, etichette(b, immagine), respiro)
+        preso.delete()
+        return f
+    }
+
+    /** Il file e ciò che il sito dice del brano. */
+    private suspend fun ytdlp(x: Come.Ytdlp, mp3: Boolean, posto: File, respiro: suspend () -> Unit, avanza: (Long) -> Unit): Pair<File, JSONObject?> {
         val r = JSONObject().put("link", x.link).put("cartella", posto.path)
-            .put("altezza", x.altezza).put("audio", x.audio)
+            .put("altezza", x.altezza).put("audio", x.audio).put("mp3", mp3)
         if (x.formato != null) r.put("formato", x.formato).put("unione", x.unione).put("estensione", x.estensione)
         val ordine = File(posto, "ordine.json").apply { writeText(r.toString()) }
         val fine = conPausa(respiro) { motori.esegui("scarica", ordine.path) { if (it.has("fatti")) avanza(it.getLong("fatti")) } }
         val file = fine.optJSONArray("file")?.let { a -> (0 until a.length()).map { File(a.getString(it)) } }.orEmpty()
         if (file.isEmpty() || file.any { !it.isFile || it.parentFile != posto }) throw IOException("file mancante")
-        return if (file.size == 2) insieme(file[0], file[1], posto, fine.getString("unione")) else file.single()
+        return (if (file.size == 2) insieme(file[0], file[1], posto, fine.getString("unione")) else file.single()) to fine.optJSONObject("brano")
     }
 
     override fun leggi(percorso: String): InputStream {

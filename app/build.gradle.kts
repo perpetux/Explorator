@@ -35,8 +35,8 @@ android {
     splits { abi { isEnable = true; reset(); include("arm64-v8a", "x86_64"); isUniversalApk = false } }
     // Python è un programma: deve stare su disco, non dentro l'APK.
     packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/libpython.zip.so" } }
-    // La chiave di Telegram c'è solo nelle build di GitHub.
-    if (file("src/main/cpp/chiave.c").exists()) externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
+    // La chiave di Telegram e LAME si aggiungono durante la build (.github/scripts).
+    if (file("src/main/cpp/chiave.c").exists() || file("src/main/cpp/lame").exists()) externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

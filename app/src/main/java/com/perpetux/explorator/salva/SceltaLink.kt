@@ -25,12 +25,10 @@ import androidx.compose.ui.unit.sp
 import android.text.format.Formatter
 import coil.compose.AsyncImage
 import com.perpetux.explorator.R
+import com.perpetux.explorator.link.Trovato
 import com.perpetux.explorator.ui.Icone
 import com.perpetux.explorator.ui.Interruttore
 import com.perpetux.explorator.ui.LocalColori
-
-/** Qualità offerte per un elenco di video; 0 è la migliore, -1 solo audio. */
-val QUALITA = listOf(0, 1080, 720, 480, -1)
 
 /** Ciò che si può scaricare dal link: qualità, elementi, sottotitoli, oppure solo il collegamento. */
 @Composable
@@ -77,10 +75,10 @@ fun SceltaLink(s: Salva) {
                     }
                 }
             }
-            if (t.daScegliere) {
+            if (t.qualita.isNotEmpty()) {
                 val migliore = stringResource(R.string.migliore)
                 val audio = stringResource(R.string.audio)
-                Menu(QUALITA.map { if (it == 0) migliore else if (it < 0) audio else "${it}p" }, QUALITA.indexOf(s.qualita)) { s.qualita = QUALITA[it] }
+                Menu(t.qualita.map { if (it == 0) migliore else if (it == Trovato.MP3) "$audio · MP3" else if (it < 0) "$audio · M4A" else "${it}p" }, t.qualita.indexOf(s.qualita)) { s.qualita = t.qualita[it] }
             }
         }
     }

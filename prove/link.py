@@ -58,7 +58,7 @@ if esiti[-1]:
 sh('input keyevent 4; input keyevent 4')
 
 # Come i reel recenti: la qualità più alta è VP9 in un MP4, che Android non sa unire all'audio. Va scelta quella che si può unire.
-import tempfile
+import json, tempfile
 sito = tempfile.mkdtemp()
 def crea(nome, *video):
     os.makedirs(f'{sito}/{nome}')
@@ -75,6 +75,42 @@ try:
     if esiti[-1]:
         tocca('Save')
         controlla('video misto scaricato', f'find {R} -name "misto.mp4" -size +10k | wc -l', '1', attesa=90)
+    sh('input keyevent 4; input keyevent 4')
+    # MP3: un brano solo, poi un elenco intero nella sua cartella
+    def tocca_menu(contiene, voce):
+        x = next(t for t, _, _ in nodi() if contiene in t)
+        tocca(x)
+        tocca(voce)
+    def guarda_mp3(nome, file, secondi, titolo):
+        adb('pull', file, f'{FOTO}/{nome}.mp3')
+        p = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=codec_name:format=duration:format_tags', '-of', 'json', f'{FOTO}/{nome}.mp3'], capture_output=True, text=True)
+        d = json.loads(p.stdout or '{}')
+        f = d.get('format', {})
+        esiti.append(d.get('streams', [{}])[0].get('codec_name') == 'mp3' and abs(float(f.get('duration', 0)) - secondi) < 1 and f.get('tags', {}).get('title') == titolo)
+        print('OK ' if esiti[-1] else 'NO ', nome, json.dumps(d)[:500], p.stderr[:300], flush=True)
+    condividi('http://10.0.2.2:8123/misto/misto.mpd')
+    if aspetta('240p', 90):
+        tocca_menu('240p', 'Audio · MP3')
+        foto('75-link-mp3')
+        tocca('Save')
+        controlla('mp3 scaricato', f'find {R} -name "misto.mp3" -size +10k | wc -l', '1', attesa=90)
+        guarda_mp3('brano', f'{R}/misto.mp3', 6, 'misto')
+    sh('input keyevent 4; input keyevent 4')
+    for n in (1, 2):
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=320x240:d=4', '-f', 'lavfi', '-i', f'sine=f={n * 400}:d=4', '-c:v', 'libx264', '-c:a', 'aac', '-pix_fmt', 'yuv420p', f'{sito}/{n}.mp4'], check=True)
+    with open(f'{sito}/feed.xml', 'w') as f:
+        f.write('<?xml version="1.0"?><rss version="2.0"><channel><title>Raccolta</title>' + ''.join(
+            f'<item><title>Brano {n}</title><enclosure url="http://10.0.2.2:8123/{n}.mp4" type="video/mp4"/></item>' for n in (1, 2)) + '</channel></rss>')
+    condividi('http://10.0.2.2:8123/feed.xml')
+    esiti.append(aspetta('2/2', 90))
+    print('OK ' if esiti[-1] else 'NO ', 'elenco letto', flush=True)
+    if esiti[-1]:
+        tocca_menu('Best quality', 'Audio · MP3')
+        foto('76-elenco-mp3')
+        tocca('Save')
+        controlla('elenco in mp3', f'ls {R}/Raccolta', '1 Brano 1.mp3\n2 Brano 2.mp3', attesa=120)
+        sh(f'cp "{R}/Raccolta/2 Brano 2.mp3" {R}/secondo.mp3')
+        guarda_mp3('dall elenco', f'{R}/secondo.mp3', 4, 'Brano 2')
     sh('input keyevent 4; input keyevent 4')
     # Senza alternative non può riuscire: l'errore deve dire perché.
     condividi('http://10.0.2.2:8123/soloVp9/soloVp9.mpd')

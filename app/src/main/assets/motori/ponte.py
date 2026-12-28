@@ -77,11 +77,14 @@ def prepara_ytdlp():
     return yt_dlp
 
 
-def scegli(formati, altezza, audio):
-    """Il migliore entro [altezza]; i formati arrivano già ordinati dal migliore."""
+def scegli(formati, altezza, audio, mp3=False):
+    """Il migliore entro [altezza]; i formati arrivano già ordinati dal migliore. Per un MP3 va bene anche l'audio di un video."""
     if audio:
         solo = [f for f in formati if f["category"] == "audio"]
-        return next((f for f in solo if f["ext"] == "m4a"), solo[0] if solo else None)
+        if solo or not mp3:
+            return next((f for f in solo if f["ext"] == "m4a"), solo[0] if solo else None)
+        interi = [f for f in formati if f["has_audio"]]
+        return interi[-1] if interi else None
     video = [f for f in formati if f["category"] == "video_audio"]
     entro = [f for f in video if (f["height"] or 0) <= altezza] if altezza else video
     return entro[0] if entro else video[-1] if video else None
@@ -117,6 +120,26 @@ def analizza(link):
     return {"ok": False, "fallback_direct": True, "error": "nessun formato"}
 
 
+def brano(i):
+    """Per le etichette di un MP3."""
+    def uno(*nomi):
+        for n in nomi:
+            v = i.get(n)
+            if v:
+                return ", ".join(map(str, v)) if isinstance(v, list) else str(v)
+        return None
+
+    # I canali automatici di YouTube Music si chiamano "Artista - Topic".
+    artista = uno("artists", "artist", "creator", "uploader", "channel")
+    return {
+        # Senza un sito riconosciuto il titolo è il nome del file: quello dell'elenco è migliore.
+        "titolo": None if i.get("extractor_key") == "Generic" else uno("track", "title"),
+        "artista": artista.removesuffix(" - Topic") if artista else None,
+        "album": uno("album"),
+        "copertina": uno("thumbnail"),
+    }
+
+
 def scarica(r):
     yt_dlp = prepara_ytdlp()
     if r.get("formato"):
@@ -131,7 +154,7 @@ def scarica(r):
     dati = android_extractor._try_ytdlp(r["link"], allow_generic=True) or {}
     muti(dati)
     formati = [f for f in dati.get("formats") or [] if not r.get("estensione") or f["ext"] == r["estensione"]]
-    f = scegli(formati, r.get("altezza"), r.get("audio"))
+    f = scegli(formati, r.get("altezza"), r.get("audio"), r.get("mp3"))
     if f is None:
         raise RuntimeError("nessun formato adatto")
     prendi(yt_dlp, r, f["format_id"], f["mux_format"], f["ext"])
@@ -170,10 +193,10 @@ def prendi(yt_dlp, r, formato, unione, estensione):
         "progress_hooks": [avanza],
     }
     with yt_dlp.YoutubeDL(opzioni) as y:
-        y.extract_info(r["link"], download=True)
+        i = y.extract_info(r["link"], download=True) or {}
     if len(set(finiti)) != len(parti):
         raise RuntimeError("file mancante")
-    di({"file": list(dict.fromkeys(finiti)), "unione": unione, "estensione": estensione})
+    di({"file": list(dict.fromkeys(finiti)), "unione": unione, "estensione": estensione, "brano": brano(i)})
 
 
 def versioni():

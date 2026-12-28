@@ -10,3 +10,5 @@ local.properties
 .kotlin/
 app/src/main/cpp/chiave.c
 app/src/main/jniLibs/
+app/src/main/cpp/lame/
+.cxx/

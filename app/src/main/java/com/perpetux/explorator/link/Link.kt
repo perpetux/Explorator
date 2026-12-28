@@ -39,13 +39,13 @@ class Link(private val c: Context) {
 
     private suspend fun analizza(link: String): Trovato? {
         val r = motori.esegui("analizza", link)
-        if (r.optBoolean("ok")) return leggiTrovato(r.getJSONObject("data"), link).takeIf { !it.vuoto }
+        if (r.optBoolean("ok")) return leggiTrovato(r.getJSONObject("data"), link, Lame.disponibile).takeIf { !it.vuoto }
         val sito = runCatching { URI(link).host }.getOrNull().orEmpty().lowercase()
         if (r.optBoolean("needs_webview") || sito == "instagram.com" || sito.endsWith(".instagram.com")) {
             val pagina = leggiInstagram(c, link, motori.scriptInstagram()) ?: return null
             val f = withContext(Dispatchers.IO) { File.createTempFile("instagram", null, c.cacheDir).apply { writeText(pagina) } }
             val i = try { motori.esegui("instagram", link, f.path) } finally { f.delete() }
-            return if (i.optBoolean("ok")) leggiTrovato(i.getJSONObject("data"), link).takeIf { !it.vuoto } else null
+            return if (i.optBoolean("ok")) leggiTrovato(i.getJSONObject("data"), link, Lame.disponibile).takeIf { !it.vuoto } else null
         }
         return r.optString("redirect_direct_url").ifEmpty { null }?.let { diretto(it) }
     }

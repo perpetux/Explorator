@@ -15,7 +15,7 @@ Gestore di file a due pannelli per Android. Gratis, senza pubblicità né tracci
 - Free space is checked before copying; failed files are listed with the reason and can be retried
 - Favorite folders, folder details, tappable path
 - Telegram channels and groups as folders (read-only), signing in with your own account
-- Download from a link: videos, audio, galleries, playlists, public Instagram posts and plain files; the engines update themselves
+- Download from a link: videos, audio, galleries, playlists (also as MP3 with title, artist and cover), public Instagram posts and plain files; the engines update themselves
 - Other apps can pick files through Explorator, and share files into it
 - Light and dark theme, English and Italian
 
@@ -31,4 +31,4 @@ JDK 17, Android SDK 35 and Gradle 8.10: `gradle assembleDebug`. Tests: `gradle t
 
 ## License
 
-GPL-3.0-or-later with an [additional permission](LICENSE-EXCEPTION.md). Archivo font: [OFL](LICENSE-ARCHIVO-OFL.txt). Link extraction from [UniDown](https://github.com/DKT882/UniDown) ([MIT](LICENSE-UNIDOWN-MIT.txt)), with [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) and [youtubedl-android](https://github.com/yausername/youtubedl-android) (GPL-3.0). gallery-dl (GPL-2.0) is not included: the app downloads it from PyPI and runs it as a separate program. Includes [TDLib](https://github.com/tdlib/td) (Boost Software License 1.0).
+GPL-3.0-or-later with an [additional permission](LICENSE-EXCEPTION.md). Archivo font: [OFL](LICENSE-ARCHIVO-OFL.txt). Link extraction from [UniDown](https://github.com/DKT882/UniDown) ([MIT](LICENSE-UNIDOWN-MIT.txt)), with [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) and [youtubedl-android](https://github.com/yausername/youtubedl-android) (GPL-3.0). gallery-dl (GPL-2.0) is not included: the app downloads it from PyPI and runs it as a separate program. Includes [LAME](https://lame.sourceforge.io) 3.100 ([LGPL](LICENSE-LAME-LGPL.txt)) and [TDLib](https://github.com/tdlib/td) (Boost Software License 1.0).

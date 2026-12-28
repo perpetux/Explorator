@@ -23,6 +23,7 @@ import com.perpetux.explorator.Luogo
 import com.perpetux.explorator.R
 import com.perpetux.explorator.Tema
 import com.perpetux.explorator.cercaLuoghi
+import com.perpetux.explorator.link.Brano
 import com.perpetux.explorator.link.Come
 import com.perpetux.explorator.link.DaScaricare
 import com.perpetux.explorator.link.Sottotitolo
@@ -105,6 +106,7 @@ class Salva(app: Application) : AndroidViewModel(app) {
             trovato = t
             scelti = t.oggetti.indices.toSet()
             soloLink = false
+            qualita = t.qualita.firstOrNull() ?: 0
             // Un nome già cambiato a mano resta.
             val est = t.formati.firstOrNull()?.estensione.orEmpty()
             nome = TextFieldValue(if (nome.text == iniziale) nomeDaTitolo(t.titolo, est) else nomeDaTitolo(nome.text.removeSuffix(".url").removeSuffix(".txt"), est))
@@ -135,21 +137,21 @@ class Salva(app: Application) : AndroidViewModel(app) {
         if (f != null) {
             val n = nomeSicuro(nome.text, "File")
             val s = sotto?.let { DaScaricare("${n.removeSuffix("." + f.estensione)}.${nomeSicuro(it.lingua, "sub")}.${it.estensione}", -1, Come.Diretto(it.indirizzo)) }
-            return listOfNotNull(DaScaricare(n, f.byte, f.come), s) to null
+            return listOfNotNull(DaScaricare(n, f.byte, f.come, if (f.mp3) Brano(t.titolo, copertina = t.miniatura) else null), s) to null
         }
-        val o = scelti.sorted().map { t.oggetti[it] }
         val cifre = t.oggetti.size.toString().length
         val nomi = nomiUnici(scelti.sorted().map { i ->
             val x = t.oggetti[i]
-            val est = if (x.come is Come.Ytdlp && qualita < 0) "m4a" else x.estensione
+            val est = if (x.come !is Come.Ytdlp) x.estensione else if (qualita == Trovato.MP3) "mp3" else if (qualita < 0) "m4a" else x.estensione
             nomeDaTitolo((i + 1).toString().padStart(cifre, '0') + " " + x.nome, est)
         })
-        val voci = o.zip(nomi) { x, n ->
+        val album = nomeSicuro(nome.text, "File")
+        val voci = scelti.sorted().zip(nomi) { i, n ->
+            val x = t.oggetti[i]
             val come = if (x.come is Come.Ytdlp) x.come.copy(altezza = maxOf(0, qualita), audio = x.come.audio || qualita < 0) else x.come
-            DaScaricare(n, -1, come)
+            DaScaricare(n, -1, come, if (come is Come.Ytdlp && qualita == Trovato.MP3) Brano(x.nome, null, album, i + 1, x.miniatura) else null)
         }
-        val n = nomeSicuro(nome.text, "File")
-        return if (voci.size == 1) listOf(voci[0].copy(nome = nomeDaTitolo(n, voci[0].nome.substringAfterLast('.')))) to null else voci to n
+        return if (voci.size == 1) listOf(voci[0].copy(nome = nomeDaTitolo(album, voci[0].nome.substringAfterLast('.')))) to null else voci to album
     }
 
     fun leggi(i: Intent) {

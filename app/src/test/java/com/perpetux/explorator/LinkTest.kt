@@ -2,6 +2,7 @@ package com.perpetux.explorator
 
 import com.perpetux.explorator.link.Come
 import com.perpetux.explorator.link.Rifiutato
+import com.perpetux.explorator.link.Trovato
 import com.perpetux.explorator.link.conPausa
 import com.perpetux.explorator.link.leggiPyPI
 import com.perpetux.explorator.link.leggiRegole
@@ -119,7 +120,7 @@ class LinkTest {
     }
 
     private fun formato(id: String, cat: String, h: Int?, est: String, unione: String? = null) = JSONObject()
-        .put("format_id", id).put("category", cat).put("height", h ?: JSONObject.NULL).put("ext", est).put("media_url", "https://e.com/$id")
+        .put("format_id", id).put("category", cat).put("height", h ?: JSONObject.NULL).put("ext", est).put("media_url", "https://e.com/$id").put("has_audio", cat != "video_only")
         .put("mux_format", unione ?: JSONObject.NULL).put("filesize_bytes", JSONObject.NULL).put("audio_media_url", JSONObject.NULL)
 
     @Test fun formatiDiVideo() {
@@ -127,9 +128,11 @@ class LinkTest {
             .put("formats", listOf(formato("137+140", "video_audio", 1080, "mp4", "mp4"), formato("248+251", "video_audio", 1080, "webm", "webm"), formato("22", "video_audio", 720, "mp4"), formato("140", "audio", null, "m4a"), formato("137", "video_only", 1080, "mp4")))
             .put("subtitles", listOf(JSONObject().put("language", "en").put("ext", "vtt").put("url", "https://e.com/en"), JSONObject().put("language", "it").put("is_auto", true).put("url", "https://e.com/it")))
         val t = leggiTrovato(JSONObject(d.toString()), "https://e.com/v")
-        assertEquals(listOf("1080p · MP4", "720p · MP4", "M4A"), t.formati.map { it.nome })
+        assertEquals(listOf("1080p · MP4", "720p · MP4", "MP3", "M4A"), t.formati.map { it.nome })
         assertEquals(Come.Ytdlp("https://e.com/v", "137+140", "mp4", "mp4", 1080), t.formati[0].come)
         assertEquals(-1L, t.formati[0].byte)
+        assertEquals(Come.Ytdlp("https://e.com/v", "140", null, "m4a", 0, true), t.formati[2].come); assertTrue(t.formati[2].mp3)
+        assertEquals(listOf("1080p · MP4", "720p · MP4", "M4A"), leggiTrovato(JSONObject(d.toString()), "https://e.com/v", false).formati.map { it.nome })
         assertNull(t.miniatura)
         assertEquals("en", t.sottotitolo("it")!!.lingua)
     }
@@ -139,9 +142,9 @@ class LinkTest {
         fun leggi(m: String, vararg x: JSONObject) = leggiTrovato(JSONObject(JSONObject().put("extractor", m).put("title", "A").put("items", x.asList()).toString()), "https://e.com")
         val foto = leggi("yt_dlp", o("image", "jpg", "https://e.com/1.jpg"), o("image", "jpg", "file:///data/x"))
         assertEquals(1, foto.oggetti.size)
-        assertTrue(foto.oggetti[0].come is Come.Diretto); assertFalse(foto.daScegliere)
+        assertTrue(foto.oggetti[0].come is Come.Diretto); assertTrue(foto.qualita.isEmpty())
         val video = leggi("yt_dlp", o("video", null, "https://e.com/v1"))
-        assertTrue(video.daScegliere)
+        assertEquals(listOf(0, 1080, 720, 480, Trovato.MP3, Trovato.AUDIO), video.qualita)
     }
 
     @Test fun soloFontiUfficiali() {
