@@ -246,8 +246,8 @@ private fun Riga(v: Voce, scelto: Boolean, sopra: Boolean, gesti: Modifier, sott
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(7.dp)).background(c.superficie), Alignment.Center) {
-            if (scelto) Box(Modifier.fillMaxSize().background(c.accento), Alignment.Center) {
-                Icon(Icone.spunta, null, Modifier.size(24.dp), tint = c.suAccento)
+            if (scelto) Box(Modifier.fillMaxSize().background(c.ambra), Alignment.Center) {
+                Icon(Icone.spunta, null, Modifier.size(24.dp), tint = c.suAmbra)
             } else Anteprima(v, Modifier.fillMaxSize())
         }
         Column(Modifier.weight(1f)) {
@@ -286,8 +286,8 @@ private fun Spunta(mod: Modifier = Modifier) {
     val c = LocalColori.current
     Icon(
         Icone.spunta, stringResource(R.string.selezionato),
-        mod.size(26.dp).background(c.accento, CircleShape).border(2.dp, Scuro.sfondo, CircleShape).padding(5.dp),
-        tint = c.suAccento,
+        mod.size(26.dp).background(c.ambra, CircleShape).border(2.dp, Scuro.sfondo, CircleShape).padding(5.dp),
+        tint = c.suAmbra,
     )
 }
 
@@ -298,7 +298,7 @@ private fun Tessera(v: Voce, scelto: Boolean, sopra: Boolean, gesti: Modifier, s
     Row(
         // La forma ritaglia anche l'effetto del tocco, quindi sta prima dei gesti.
         Modifier.clip(forma).then(gesti).background(if (sopra) c.accento.copy(alpha = .45f) else c.superficie)
-            .border(2.dp, if (scelto) c.segno else c.superficie.copy(alpha = 0f), forma)
+            .border(2.dp, if (scelto) c.ambra else c.superficie.copy(alpha = 0f), forma)
             .fillMaxWidth().heightIn(min = 62.dp).padding(start = 12.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
         Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
@@ -338,7 +338,7 @@ private fun Riquadro(v: Voce, scelto: Boolean, nomi: Boolean, gesti: Modifier) {
         if (!nomi && v.estensione in VIDEO) SegnoVideo(Modifier.align(Alignment.BottomEnd))
         if (scelto) {
             // Doppio bordo: si vede su qualsiasi foto, anche arancione.
-            Box(Modifier.matchParentSize().border(4.dp, c.accento, forma).padding(4.dp).border(2.dp, Scuro.sfondo, RoundedCornerShape(8.dp)))
+            Box(Modifier.matchParentSize().border(4.dp, c.ambra, forma).padding(4.dp).border(2.dp, Scuro.sfondo, RoundedCornerShape(8.dp)))
             Spunta(Modifier.align(Alignment.TopEnd).padding(9.dp))
         }
     }
@@ -414,7 +414,7 @@ private fun Testata(m: Modello, p: Pannello, cartella: String, vivo: Boolean, af
             Percorso(m, p, cartella, percorso) { percorso = false }
             Text(
                 m.nome(cartella), color = if (vivo) c.testo else c.secondario, fontFamily = Titoli,
-                fontWeight = FontWeight(680), fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight(750), fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             val genitore = File(cartella).parent.orEmpty()
             Text(
@@ -467,7 +467,9 @@ private fun Percorso(m: Modello, p: Pannello, cartella: String, aperto: Boolean,
 private fun Fonti(m: Modello, p: Pannello, vivo: Boolean, fondo: Dp) {
     val c = LocalColori.current
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 18.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.sorgenti), Modifier.weight(1f), color = if (vivo) c.testo else c.secondario, fontFamily = Titoli, fontWeight = FontWeight(680), fontSize = 25.sp)
+        Marchio(34.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(stringResource(R.string.sorgenti), Modifier.weight(1f), color = if (vivo) c.testo else c.secondario, fontFamily = Titoli, fontWeight = FontWeight(750), fontSize = 28.sp)
         Tasto(Icone.imp, stringResource(R.string.impostazioni)) { m.apriImpostazioni() }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = fondo)) { ElencoFonti(m, p) }

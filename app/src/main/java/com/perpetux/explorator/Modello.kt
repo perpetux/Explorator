@@ -121,6 +121,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
     private val viste = app.getSharedPreferences("viste", Context.MODE_PRIVATE)
     val coda = (app as App).coda
     val telegram = (app as App).telegram
+    val aggiornatore = Aggiornatore(app, viewModelScope)
     val messaggi = MutableSharedFlow<Avviso>(extraBufferCapacity = 8)
 
     val pannelli = listOf(Pannello(0), Pannello(1))

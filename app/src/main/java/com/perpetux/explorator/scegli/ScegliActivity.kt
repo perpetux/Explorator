@@ -120,7 +120,7 @@ private fun Testata(s: Scegli, cartella: String?, chiudi: () -> Unit) {
             val volume = s.luoghi.firstOrNull { it.volume && it.percorso == cartella }
             Text(
                 if (cartella == null) titolo else volume?.nome ?: File(cartella).name, color = c.testo, fontFamily = Titoli,
-                fontWeight = FontWeight(680), fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight(750), fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (cartella != null) Text(
                 if (volume != null) titolo else s.luoghi.leggibile(File(cartella).parent.orEmpty()),

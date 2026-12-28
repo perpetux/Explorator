@@ -42,7 +42,7 @@ fun VistaCestino(m: Modello) {
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 4.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Tasto(Icone.ind, stringResource(R.string.indietro)) { m.chiudiCestino() }
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.cestino), color = c.testo, fontFamily = Titoli, fontWeight = FontWeight(680), fontSize = 21.sp)
+                    Text(stringResource(R.string.cestino), color = c.testo, fontFamily = Titoli, fontWeight = FontWeight(750), fontSize = 21.sp)
                     Text(
                         if (scelti.isEmpty()) m.plurale(R.plurals.elementi, m.cestinati.size) else m.plurale(R.plurals.selezionati, scelti.size),
                         color = c.segno, fontSize = 12.5.sp,
@@ -64,8 +64,8 @@ fun VistaCestino(m: Modello) {
                             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
                         ) {
                             Box(Modifier.size(40.dp).clip(RoundedCornerShape(7.dp)).background(c.superficie), Alignment.Center) {
-                                if (scelto) Box(Modifier.fillMaxSize().background(c.accento), Alignment.Center) {
-                                    Icon(Icone.spunta, null, Modifier.size(24.dp), tint = c.suAccento)
+                                if (scelto) Box(Modifier.fillMaxSize().background(c.ambra), Alignment.Center) {
+                                    Icon(Icone.spunta, null, Modifier.size(24.dp), tint = c.suAmbra)
                                 } else Anteprima(remember(x) { voce(x) }, Modifier.fillMaxSize())
                             }
                             Column(Modifier.weight(1f)) {

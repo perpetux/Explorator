@@ -8,6 +8,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -144,13 +145,13 @@ private fun Linguetta(m: Modello, p: Pannello, mod: Modifier) {
     val sopra = m.trascinamento.let { it != null && it.da !== p && cartella != null && m.bersaglio == cartella }
     val colore = if (aperta) c.suAccento else c.testo
     val cambia = stringResource(R.string.cambia_fonte)
-    val forma = RoundedCornerShape(14.dp)
+    val forma = CircleShape
     Row(
         mod.destinazione(m, "linguetta${p.numero}", cartella).heightIn(min = 50.dp).clip(forma).background(if (aperta) c.accento else c.barra)
             .border(3.dp, if (sopra) c.segno else c.barra.copy(alpha = 0f), forma)
             // Non Role.Tab: a una scheda già scelta il lettore di schermo toglie il tocco, che qui cambia la fonte.
             .selectable(aperta, role = Role.Button) { if (!aperta) m.attivo = p.numero else if (cartella != null) m.scegliFonte = p }
-            .padding(start = 11.dp, end = 7.dp),
+            .padding(start = 16.dp, end = 12.dp),
         Arrangement.spacedBy(9.dp), Alignment.CenterVertically,
     ) {
         Icon(if (fonte == null) Icone.fonti else fonte.icona, null, Modifier.size(21.dp), tint = colore)
@@ -175,7 +176,7 @@ fun TastoFonte(m: Modello, p: Pannello, cartella: String) {
     val cambia = stringResource(R.string.cambia_fonte)
     val fonte = m.fonte(cartella)
     Row(
-        Modifier.padding(end = 10.dp).height(44.dp).clip(RoundedCornerShape(13.dp)).background(c.superficie)
+        Modifier.padding(end = 10.dp).height(44.dp).clip(CircleShape).background(c.superficie)
             .clickable(role = Role.Button) { m.scegliFonte = p }.semantics { contentDescription = cambia }.padding(start = 10.dp, end = 6.dp),
         Arrangement.spacedBy(3.dp), Alignment.CenterVertically,
     ) {

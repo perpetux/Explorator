@@ -62,13 +62,13 @@ fun SceltaLink(s: Salva) {
                     ) {
                         Box(
                             Modifier.size(92.dp).clip(RoundedCornerShape(11.dp)).background(c.superficie)
-                                .border(if (scelto) 3.dp else 0.dp, if (scelto) c.accento else c.superficie, RoundedCornerShape(11.dp)),
+                                .border(if (scelto) 3.dp else 0.dp, if (scelto) c.ambra else c.superficie, RoundedCornerShape(11.dp)),
                             Alignment.Center,
                         ) {
                             Icon(if (o.tipo == "audio") Icone.aud else if (o.tipo == "video") Icone.vid else Icone.img, null, Modifier.size(26.dp), tint = c.secondario)
                             AsyncImage(o.miniatura, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                            if (scelto) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).background(c.accento, RoundedCornerShape(11.dp)), Alignment.Center) {
-                                Icon(Icone.spunta, null, Modifier.size(16.dp), tint = c.suAccento)
+                            if (scelto) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).background(c.ambra, RoundedCornerShape(11.dp)), Alignment.Center) {
+                                Icon(Icone.spunta, null, Modifier.size(16.dp), tint = c.suAmbra)
                             }
                         }
                         Text(o.nome, Modifier.padding(top = 3.dp), color = c.secondario, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

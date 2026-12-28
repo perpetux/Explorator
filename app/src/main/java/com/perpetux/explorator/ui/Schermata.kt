@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,12 +47,14 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.perpetux.explorator.Modello
@@ -67,13 +70,21 @@ fun Benvenuto(chiedi: () -> Unit) {
         Modifier.fillMaxSize().background(c.sfondo).safeDrawingPadding(),
         Arrangement.Center, Alignment.CenterHorizontally,
     ) {
-        Text("Explorator", color = c.testo, fontFamily = Titoli, fontWeight = FontWeight(680), fontSize = 40.sp)
+        Marchio(112.dp)
+        Spacer(Modifier.height(14.dp))
+        Text("Explorator", color = c.testo, fontFamily = Titoli, fontWeight = FontWeight(750), fontSize = 40.sp)
         Spacer(Modifier.height(28.dp))
         Button(chiedi, colors = ButtonDefaults.buttonColors(c.accento, c.suAccento)) {
             Text(stringResource(R.string.permesso), Modifier.padding(vertical = 6.dp), fontSize = 16.sp)
         }
     }
 }
+
+/** L'icona dell'app senza fondo; di notte ha le masse schiarite. */
+@Composable
+fun Marchio(misura: Dp) = Image(
+    painterResource(if (LocalColori.current == Scuro) R.drawable.marchio_notte else R.drawable.marchio), null, Modifier.size(misura),
+)
 
 /** Rende l'elemento una destinazione del trascinamento finché è sullo schermo. */
 @Composable
@@ -132,14 +143,20 @@ fun Schermata(m: Modello, chiediNotifiche: () -> Unit) = CompositionLocalProvide
                 VistaPannello(m, m.pannelli[1], due, affiancati, fondo, Modifier.weight(1 - m.divisioneV))
             } else VistaPannello(m, m.pannelli[m.attivo], due, affiancati, fondo, alto)
 
+            val scelta = m.pannelli[m.attivo].selezione.isNotEmpty() && m.trascinamento == null
+            // La barra è fissa: il suo fondo arriva fino al bordo dello schermo.
+            if (scelta || m.appunti != null || !affiancati) Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsBottomHeight(WindowInsets.safeDrawing).background(c.sfondo),
+            )
             Column(
                 Modifier.align(Alignment.BottomCenter).onSizeChanged { coperto = it.height }
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
             ) {
                 if (!m.cestino && !m.impostazioni) SnackbarHost(avvisi)
+                AvvisoAggiornamento(m.aggiornatore)
                 if (lavori.isNotEmpty()) Trasferimento(m, lavori.size)
                 val p = m.pannelli[m.attivo]
-                if (p.selezione.isNotEmpty() && m.trascinamento == null) BarraAzioni(m, p, due) else {
+                if (scelta) BarraAzioni(m, p, due) else {
                     // Con qualcosa da incollare si deve poter ancora cambiare pannello e fonte.
                     if (m.appunti != null) BarraIncolla(m, p)
                     if (!affiancati) BarraPannelli(m)
@@ -215,11 +232,11 @@ private fun Divisorio(m: Modello, sposta: (Float) -> Unit) {
 
 @Composable
 fun Barra(contenuto: @Composable RowScope.() -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp)
-            .shadow(8.dp, RoundedCornerShape(20.dp)).background(LocalColori.current.barra).heightIn(min = 60.dp),
-        Arrangement.SpaceAround, Alignment.CenterVertically, contenuto,
-    )
+    val c = LocalColori.current
+    Column(Modifier.fillMaxWidth().background(c.sfondo)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.linea))
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 6.dp), Arrangement.SpaceAround, Alignment.CenterVertically, contenuto)
+    }
 }
 
 @Composable
@@ -258,7 +275,7 @@ fun Trasferimento(m: Modello, quanti: Int) {
 fun Progresso(f: Float, mod: Modifier = Modifier) {
     val c = LocalColori.current
     Box(mod.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(c.traccia)) {
-        Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(c.segno, RoundedCornerShape(3.dp)))
+        Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(c.ambra, RoundedCornerShape(3.dp)))
     }
 }
 

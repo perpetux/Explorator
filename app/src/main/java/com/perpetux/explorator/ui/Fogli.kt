@@ -47,7 +47,7 @@ fun Foglio(chiudi: () -> Unit, segreto: Boolean = false, contenuto: @Composable 
 @Composable
 fun TitoloFoglio(testo: String) = Text(
     testo, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = LocalColori.current.testo, fontFamily = Titoli,
-    fontWeight = FontWeight(680), fontSize = 20.sp, maxLines = 2, overflow = TextOverflow.MiddleEllipsis,
+    fontWeight = FontWeight(750), fontSize = 20.sp, maxLines = 2, overflow = TextOverflow.MiddleEllipsis,
 )
 
 /** Ciò che non è riuscito, con il motivo; si può riprovare solo quello. */

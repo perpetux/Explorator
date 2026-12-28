@@ -1,5 +1,5 @@
 <resources>
-    <color name="sfondo">#FBF6F4</color>
+    <color name="sfondo">#F7F3EC</color>
     <style name="Tema" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/sfondo</item>
     </style>

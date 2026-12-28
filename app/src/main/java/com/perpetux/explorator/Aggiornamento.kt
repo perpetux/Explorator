@@ -17,7 +17,7 @@ import java.net.URL
 /** Una build su GitHub più nuova di quella installata. */
 data class Nuova(val versione: String, val build: Int, val indirizzo: String, val dimensione: Long)
 
-/** Solo quando lo chiede l'utente. L'APK lo verifica Android: con una firma diversa non si installa. */
+/** L'APK lo verifica Android: con una firma diversa non si installa. */
 object Aggiornamento {
     private const val REPO = "perpetux/Explorator"
 
@@ -71,6 +71,6 @@ object Aggiornamento {
     fun installa(c: Context, f: File) = c.startActivity(
         Intent(Intent.ACTION_VIEW)
             .setDataAndType(FileProvider.getUriForFile(c, "${BuildConfig.APPLICATION_ID}.file", f), "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
     )
 }
