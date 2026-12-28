@@ -86,6 +86,9 @@ def controlla(nome, comando, atteso, attesa=15):
 def fine(pkg):
     """Niente crash (Java o nativi) né blocchi, poi il conto delle prove."""
     log = adb('logcat', '-d', '-s', 'AndroidRuntime:E').decode('utf8', 'replace')
+    # uiautomator a volte cade da solo: contano solo i processi dell'app, che hanno la riga «Process: nome»
+    if f'Process: {pkg}' not in log:
+        log = ''
     nativi = adb('logcat', '-d', '-b', 'crash').decode('utf8', 'replace')
     if f'>>> {pkg} <<<' in nativi:
         log += 'FATAL EXCEPTION nativa\n' + nativi[-4000:]
