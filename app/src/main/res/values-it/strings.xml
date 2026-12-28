@@ -216,4 +216,15 @@
         <item quantity="many">%d giorni</item>
         <item quantity="other">%d giorni</item>
     </plurals>
+    <string name="guida">Guida</string>
+    <string name="guida_avanti">Avanti</string>
+    <string name="guida_inizia">Inizia</string>
+    <string name="guida_pannelli">Due cartelle aperte insieme</string>
+    <string name="guida_pannelli_testo">Tocca l\'altra linguetta per passarci. Tocca quella aperta per cambiare fonte.</string>
+    <string name="guida_scelta">Tieni premuto per selezionare</string>
+    <string name="guida_scelta_testo">Trascina i file sull\'altra linguetta, oppure usa i tasti in basso per copiare, spostare ed eliminare.</string>
+    <string name="guida_telegram">Telegram è una cartella</string>
+    <string name="guida_telegram_testo">Accedi dalle Fonti, apri un canale e copia i file sul telefono.</string>
+    <string name="guida_link">Scarica da un link</string>
+    <string name="guida_link_testo">In YouTube, Instagram o nel browser tocca Condividi e scegli Explorator. Puoi prendere il video, l\'MP3 o tutta la playlist.</string>
 </resources>

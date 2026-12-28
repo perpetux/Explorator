@@ -83,6 +83,11 @@ def controlla(nome, comando, atteso, attesa=15):
     print('OK ' if v == atteso else 'NO ', nome, '' if v == atteso else f'atteso {atteso!r}, trovato {v!r}', flush=True)
 
 
+def salta_guida():
+    """Al primo avvio c'è la guida."""
+    tocca('Skip')
+
+
 def fine(pkg):
     """Niente crash (Java o nativi) né blocchi, poi il conto delle prove."""
     log = adb('logcat', '-d', '-s', 'AndroidRuntime:E').decode('utf8', 'replace')

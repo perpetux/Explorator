@@ -206,4 +206,15 @@
         <item quantity="one">%d day</item>
         <item quantity="other">%d days</item>
     </plurals>
+    <string name="guida">Guide</string>
+    <string name="guida_avanti">Next</string>
+    <string name="guida_inizia">Start</string>
+    <string name="guida_pannelli">Two folders open at once</string>
+    <string name="guida_pannelli_testo">Tap the other tab to switch to it. Tap the open one to change source.</string>
+    <string name="guida_scelta">Hold to select</string>
+    <string name="guida_scelta_testo">Drag the files onto the other tab, or use the buttons at the bottom to copy, move and delete.</string>
+    <string name="guida_telegram">Telegram is a folder</string>
+    <string name="guida_telegram_testo">Sign in from Sources, open a channel and copy its files to your phone.</string>
+    <string name="guida_link">Download from a link</string>
+    <string name="guida_link_testo">In YouTube, Instagram or your browser, tap Share and pick Explorator. Choose video, MP3 or the whole playlist.</string>
 </resources>

@@ -165,7 +165,7 @@ private fun Contenuto(m: Modello, s: Sezione) = when (s) {
         else Azione(R.string.accedi) { m.chiudiImpostazioni(); m.accesso = m.pannelli[m.attivo] }
         if (conferma) Scelta(stringResource(R.string.esci_telegram) + "?", { conferma = false }, R.string.esci to { m.esciTelegram() })
     }
-    Sezione.INFORMAZIONI -> Informazioni()
+    Sezione.INFORMAZIONI -> Informazioni(m)
 }
 
 @Composable
@@ -211,13 +211,14 @@ private fun Cartelle(m: Modello) {
 }
 
 @Composable
-private fun Informazioni() {
+private fun Informazioni(m: Modello) {
     val contesto = LocalContext.current
     fun apri(i: Intent) { try { contesto.startActivity(i) } catch (_: Exception) {} }
     fun pagina(u: String) = apri(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
     val app = Uri.parse("package:${BuildConfig.APPLICATION_ID}")
     Aggiorna()
     Riquadro {
+        Azione(R.string.guida) { m.guida = true }
         Azione(R.string.versione, "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})") { pagina("$CODICE/releases") }
         Azione(R.string.codice, "GitHub") { pagina(CODICE) }
         Azione(R.string.licenza, "GPL-3.0") { pagina("$CODICE/blob/main/LICENSE") }

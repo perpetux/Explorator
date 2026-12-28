@@ -32,6 +32,7 @@ sh(f'appops set {PKG} MANAGE_EXTERNAL_STORAGE allow; pm grant {PKG} android.perm
 sh(f'rm -rf {R}; mkdir -p {R}; wm user-rotation lock 0; cmd uimode night no')
 adb('logcat', '-c')
 sh(APRI)
+salta_guida()
 
 # Accesso: ogni errore si dice, e si può riprovare
 tocca('Telegram')

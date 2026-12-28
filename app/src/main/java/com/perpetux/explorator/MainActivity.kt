@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import com.perpetux.explorator.ui.Benvenuto
+import com.perpetux.explorator.ui.Guida
 import com.perpetux.explorator.ui.Schermata
 
 class MainActivity : AttivitaFile() {
@@ -17,7 +18,7 @@ class MainActivity : AttivitaFile() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) cartella(intent)
-        mostra({ m.tema }) { if (permesso) Schermata(m, ::chiediNotifiche) else Benvenuto(::chiediFile) }
+        mostra({ m.tema }) { if (m.guida) Guida(m::finisciGuida) else if (permesso) Schermata(m, ::chiediNotifiche) else Benvenuto(::chiediFile) }
     }
 
     override fun onNewIntent(intent: Intent) {

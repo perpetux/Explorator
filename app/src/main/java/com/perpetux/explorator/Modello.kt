@@ -136,6 +136,10 @@ class Modello(app: Application) : AndroidViewModel(app) {
     /** Pannello per cui si sta accedendo a Telegram, o scegliendo una chat. */
     var accesso by mutableStateOf<Pannello?>(null)
     var scegliChat by mutableStateOf<Pannello?>(null)
+    /** Si vede da sola una volta, poi solo dalle impostazioni. */
+    var guida by mutableStateOf(!pref.getBoolean("guidaVista", false))
+    fun finisciGuida() { guida = false; pref.edit().putBoolean("guidaVista", true).apply() }
+
     var avvisoPubblicita by mutableStateOf(false)
         private set
     private var annuncioVisto: Pair<Long, Long>? = null

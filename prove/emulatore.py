@@ -25,6 +25,27 @@ sh('wm user-rotation lock 0; cmd uimode night no')
 adb('logcat', '-c')
 sh(f'am start -n {PKG}/.MainActivity')
 
+# Guida: solo al primo avvio, in verticale e in orizzontale
+for i, t in enumerate(('Two folders open at once', 'Hold to select', 'Telegram is a folder', 'Download from a link')):
+    trova(t)
+    foto(f'0{i}-guida')
+    if i == 1:
+        sh('wm user-rotation lock 1')
+        time.sleep(2)
+        trova(t)
+        foto('04-guida-orizzontale')
+        sh('wm user-rotation lock 0; cmd uimode night yes')
+        time.sleep(2)
+        foto('05-guida-scura')
+        sh('cmd uimode night no')
+        time.sleep(1)
+    tocca('Start' if i == 3 else 'Next')
+trova('Phone')
+sh(f'am force-stop {PKG}; am start -n {PKG}/.MainActivity')
+trova('Phone')
+esiti.append(True)
+print('OK  guida solo la prima volta', flush=True)
+
 # Un pannello: copia con Incolla
 trova('Phone')
 foto('01-fonti-chiaro')

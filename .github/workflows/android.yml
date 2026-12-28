@@ -41,6 +41,17 @@ jobs:
       - name: LAME (MP3)
         run: sh .github/scripts/lame.sh
 
+      # Gradle lo scaricherebbe da solo, ma si ferma se il file arriva rotto.
+      - name: NDK
+        run: |
+          SM=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)
+          for i in 1 2 3 4; do
+            yes | "$SM" "ndk;27.0.12077973" "cmake;3.22.1" >/dev/null 2>&1 || true
+            [ -f "$ANDROID_HOME/ndk/27.0.12077973/source.properties" ] && exit 0
+            rm -rf "$ANDROID_HOME/ndk/27.0.12077973"; sleep 15
+          done
+          exit 1
+
       - name: Test e APK
         run: gradle --no-daemon testDebugUnitTest assembleRelease :app:assembleProva -PnumeroBuild=${{ github.run_number }}
 
