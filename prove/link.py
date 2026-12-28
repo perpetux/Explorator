@@ -18,12 +18,13 @@ def aspetta(testo, attesa):
             return True
         time.sleep(1)
     print('Sullo schermo:', [(x or d) for x, d, _ in nodi() if x or d])
+    print(adb('logcat', '-d', '-t', '60', '*:W').decode('utf8', 'replace')[-5000:])
     return False
 
 
 print(adb('install', '-r', APK).decode())
 sh(f'appops set {PKG} MANAGE_EXTERNAL_STORAGE allow; pm grant {PKG} android.permission.POST_NOTIFICATIONS')
-sh(f'rm -rf {R}; mkdir -p {R}; wm user-rotation lock 0')
+sh(f'rm -rf {R}; mkdir -p {R}; wm user-rotation lock 0; cmd uimode night no; cmd locale set-app-locales {PKG} --locales en-US')
 adb('logcat', '-c')
 
 condividi('https://raw.githubusercontent.com/perpetux/Explorator/main/LICENSE')
