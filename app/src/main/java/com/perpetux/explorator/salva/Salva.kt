@@ -78,6 +78,9 @@ class Salva(app: Application) : AndroidViewModel(app) {
     /** Si sta guardando che cosa c'è dietro il link condiviso. */
     var cercando by mutableStateOf(false)
         private set
+    /** Cercato, ma dal link non si scarica niente. */
+    var vuoto by mutableStateOf(false)
+        private set
     var trovato by mutableStateOf<Trovato?>(null)
         private set
     /** Si salva il collegamento invece del contenuto. */
@@ -97,6 +100,7 @@ class Salva(app: Application) : AndroidViewModel(app) {
         ricerca = viewModelScope.launch {
             val iniziale = nome.text
             val t = try { getApplication<App>().link.cerca(link) } finally { cercando = false }
+            vuoto = t == null
             if (t == null) return@launch
             trovato = t
             scelti = t.oggetti.indices.toSet()

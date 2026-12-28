@@ -131,6 +131,7 @@
     <string name="sottotitoli">Subtitles</string>
     <string name="scarica_link">Download from link</string>
     <string name="deseleziona_tutto">Deselect all</string>
+    <string name="solo_collegamento">Nothing to download: the link will be saved</string>
     <string name="intervallo">Select range</string>
     <string name="scegli_uno">Choose file</string>
     <string name="scegli_piu">Choose files</string>

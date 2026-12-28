@@ -130,6 +130,7 @@
     <string name="sottotitoli">Sottotitoli</string>
     <string name="scarica_link">Scarica da link</string>
     <string name="deseleziona_tutto">Deseleziona tutto</string>
+    <string name="solo_collegamento">Niente da scaricare: si salva il collegamento</string>
     <string name="intervallo">Seleziona intervallo</string>
     <string name="scegli_uno">Scegli file</string>
     <string name="scegli_piu">Scegli file</string>

@@ -41,6 +41,7 @@ fun SceltaLink(s: Salva) {
         LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), color = c.segno, trackColor = c.barra)
         return
     }
+    if (s.vuoto) Text(stringResource(R.string.solo_collegamento), Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = c.segno, fontSize = 14.sp)
     val t = s.trovato ?: return
     val collegamento = stringResource(R.string.collegamento)
     if (t.formati.isNotEmpty()) {
