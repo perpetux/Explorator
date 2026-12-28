@@ -19,6 +19,18 @@ data class Luogo(
     val totale: Long = 0, val libero: Long = 0, val volume: Boolean = false, val preferito: Boolean = false,
 )
 
+@Volatile private var internaVista: File? = null
+
+/**
+ * Memoria interna. Quando si toglie una scheda Android rimonta tutto e per qualche istante risponde /sdcard:
+ * con quel percorso le cartelle aperte non apparterrebbero più a nessun volume.
+ */
+val memoriaInterna: File get() {
+    val ora = Environment.getExternalStorageDirectory()
+    if (ora.path.startsWith("/storage/")) internaVista = ora
+    return internaVista ?: ora
+}
+
 /** Volume che contiene [percorso]. */
 fun List<Luogo>.volume(percorso: String) = filter { it.volume && (percorso + "/").startsWith(it.percorso + "/") }.maxByOrNull { it.percorso.length }
 
@@ -27,7 +39,7 @@ fun List<Luogo>.leggibile(percorso: String) = volume(percorso)?.let { it.nome + 
 
 /** [altrove] riconosce i preferiti che non sono cartelle del telefono. */
 fun cercaLuoghi(c: Context, preferiti: List<String>, altrove: (String) -> Luogo? = { null }): List<Luogo> {
-    val interna = Environment.getExternalStorageDirectory()
+    val interna = memoriaInterna
     fun volume(f: File, nome: String, i: ImageVector) = Luogo(f.path, nome, i, f.totalSpace, f.usableSpace, true)
     val r = mutableListOf(volume(interna, c.getString(R.string.telefono), Icone.tel))
     for (v in c.getSystemService(StorageManager::class.java).storageVolumes) {
@@ -38,7 +50,7 @@ fun cercaLuoghi(c: Context, preferiti: List<String>, altrove: (String) -> Luogo?
     }
     Cestino.radici = r.map { it.percorso }
     fun cartella(tipo: String, nome: Int, i: ImageVector) {
-        val f = Environment.getExternalStoragePublicDirectory(tipo)
+        val f = File(interna, tipo)
         if (f.isDirectory) r += Luogo(f.path, c.getString(nome), i)
     }
     cartella(Environment.DIRECTORY_DCIM, R.string.foto, Icone.img)

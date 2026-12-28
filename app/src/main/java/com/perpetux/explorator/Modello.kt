@@ -98,7 +98,7 @@ class Pannello(val numero: Int) {
 }
 
 fun fotocamera(cartella: String) = (cartella + "/")
-    .startsWith(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM).path + "/")
+    .startsWith(File(memoriaInterna, Environment.DIRECTORY_DCIM).path + "/")
 
 /** Le cartelle prima dei file. */
 fun ordinate(ordine: Ordine, inverso: Boolean, v: List<Voce>): List<Voce> {
@@ -448,7 +448,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
                             p.errore = true
                             p.carica = false
                             attendiCartella(
-                                cartella, radice, radice == Environment.getExternalStorageDirectory().path,
+                                cartella, radice, radice == memoriaInterna.path,
                                 { withContext(Dispatchers.IO) { File(it).canRead() } }, { withContext(Dispatchers.IO) { File(it).isDirectory } },
                             )
                         }

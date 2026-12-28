@@ -18,6 +18,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.perpetux.explorator.memoriaInterna
 import com.perpetux.explorator.App
 import com.perpetux.explorator.Luogo
 import com.perpetux.explorator.R
@@ -216,7 +217,7 @@ class Salva(app: Application) : AndroidViewModel(app) {
             luoghi = l
             proposte = p
             if (cartella == null) {
-                val scaricati = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).path
+                val scaricati = File(memoriaInterna, Environment.DIRECTORY_DOWNLOADS).path
                 cartella = proposta?.takeIf { it in p } ?: recenti().firstOrNull { it in p } ?: scaricati.takeIf { it in p } ?: p.firstOrNull()
             }
         }

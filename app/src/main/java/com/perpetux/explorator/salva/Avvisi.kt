@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import com.perpetux.explorator.memoriaInterna
 import com.perpetux.explorator.Finito
 import com.perpetux.explorator.MainActivity
 import com.perpetux.explorator.R
@@ -28,7 +29,7 @@ fun avvisaSalvato(c: Context, f: Finito) {
 }
 
 private fun nome(c: Context, cartella: String) =
-    if (cartella == Environment.getExternalStorageDirectory().path) c.getString(R.string.telefono) else File(cartella).name
+    if (cartella == memoriaInterna.path) c.getString(R.string.telefono) else File(cartella).name
 
 fun avvisaInterrotto(c: Context) = avviso(c, c.getString(R.string.salvataggio_interrotto), null, null)
 

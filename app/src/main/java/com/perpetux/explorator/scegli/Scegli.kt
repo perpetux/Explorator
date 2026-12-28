@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.perpetux.explorator.memoriaInterna
 import com.perpetux.explorator.Luogo
 import com.perpetux.explorator.Ordine
 import com.perpetux.explorator.Tema
@@ -128,7 +129,7 @@ class Scegli(app: Application) : AndroidViewModel(app) {
                 voci = emptyList()
                 // Cartella sparita (eliminata, scheda tolta): si torna alle fonti. Se manca anche la memoria interna è
                 // un'interruzione di Android: quando torna, osservaVolumi fa rileggere.
-                if (withContext(Dispatchers.IO) { File(c).exists() || !Environment.getExternalStorageDirectory().canRead() }) errore = true else apri(null)
+                if (withContext(Dispatchers.IO) { File(c).exists() || !memoriaInterna.canRead() }) errore = true else apri(null)
             }
             carica = false
         }

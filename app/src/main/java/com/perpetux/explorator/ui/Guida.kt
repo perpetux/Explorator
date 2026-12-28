@@ -118,10 +118,10 @@ private fun Disegno(p: Pagina, attiva: Boolean, mod: Modifier) = BoxWithConstrai
 private fun fase(t: Float, da: Float, a: Float) = FastOutSlowInEasing.transform(((t - da) / (a - da)).coerceIn(0f, 1f))
 
 @Composable
-private fun Tessera(x: Dp, y: Dp, lato: Dp, icona: ImageVector, mod: Modifier = Modifier, scelta: Float = 0f, fondo: Color = LocalColori.current.superficie) {
+private fun Tessera(x: Dp, y: Dp, lato: Dp, icona: ImageVector, mod: Modifier = Modifier, scelta: Float = 0f, fondo: Color = LocalColori.current.superficie, misura: Float = 1f) {
     val c = LocalColori.current
     Box(
-        mod.offset(x, y).size(lato).background(fondo, RoundedCornerShape(13.dp)).border(3.dp, c.accento.copy(alpha = scelta), RoundedCornerShape(13.dp)),
+        mod.offset(x, y).size(lato).scale(misura).background(fondo, RoundedCornerShape(13.dp)).border(3.dp, c.accento.copy(alpha = scelta), RoundedCornerShape(13.dp)),
         Alignment.Center,
     ) {
         Icon(icona, null, Modifier.size(lato * .38f), tint = c.segno)
@@ -170,7 +170,7 @@ private fun Trascina(t: Float) {
     Linguette(0f, Icone.tel, Icone.sd, via)
     val x = lerp(0.dp, 164.dp, via)
     val y = lerp(0.dp, 158.dp, via)
-    Tessera(x, y, 88.dp, Icone.doc, Modifier.scale(1 - .25f * via), scelta, LocalColori.current.barra)
+    Tessera(x, y, 88.dp, Icone.doc, scelta = scelta, fondo = LocalColori.current.barra, misura = 1 - .25f * via)
     Dito(x + 44.dp, y + 52.dp, fase(t, .08f, .2f) * (1 - fase(t, .74f, .84f)))
 }
 
