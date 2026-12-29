@@ -1,5 +1,12 @@
 package com.perpetux.explorator.ui
 
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.platform.LocalDensity
+import com.perpetux.explorator.Acqua
+import com.perpetux.explorator.Mano
+import com.perpetux.explorator.Trascinamento
+import com.perpetux.explorator.Volo
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -29,7 +36,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Canvas
@@ -194,12 +200,84 @@ fun BarraPannelli(m: Modello) {
                 drawImage(collina, Offset(round(x - largo), round(.5.dp.toPx() - y)))
             }
         },
+        velo(m),
     ) {
         Row(Modifier.weight(1f).padding(horizontal = 6.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
             for (p in m.pannelli) Linguetta(m, p, Modifier.weight(1f).fillMaxHeight())
         }
     }
 }
+
+/** Il velo d'acqua sotto i nomi, mentre si trascina verso un pannello che può ricevere. Arriva fino al bordo dello schermo. */
+@Composable
+private fun velo(m: Modello): DrawScope.() -> Unit {
+    val c = LocalColori.current
+    val acqua = remember { Acqua() }
+    val sagoma = remember { Path() }
+    var giro by remember { mutableIntStateOf(0) }
+    var larga by remember { mutableFloatStateOf(0f) }
+    var spente by remember { mutableStateOf(false) }
+    val densita = LocalDensity.current.density
+    val sotto = WindowInsets.safeDrawing.getBottom(LocalDensity.current)
+    fun riceve(t: Trascinamento) = m.pannelli[1 - t.da.numero].cartella?.let { !m.fonteDi(it).solaLettura } == true
+    val inMano = m.inMano?.let(::riceve) == true
+    // Un ciclo solo per tutto il gesto: l'acqua resta anche dopo che il mazzetto è sparito.
+    LaunchedEffect(densita) {
+        snapshotFlow { m.inMano?.let(::riceve) == true }.collect { prende ->
+            spente = coroutineContext[MotionDurationScale]?.scaleFactor == 0f
+            if (spente || !prende && acqua.ferma) return@collect
+            var prima = 0L
+            var caduti: Volo? = null
+            var resta = 0f
+            var posto = m.calamita
+            do withFrameNanos { ora ->
+                val dt = if (prima == 0L) 0f else (ora - prima) / 1e9f
+                prima = ora
+                posto = m.calamita ?: posto
+                val t = m.trascinamento
+                val volo = m.volo?.takeIf { it.fine != Fine.TORNA && it.dove?.chiave.toString().startsWith("linguetta") }
+                if (volo != null && volo.fine == Fine.CADE && volo !== caduti) { caduti = volo; resta = TEMPO }
+                val mano = if (t != null && riceve(t)) Mano.TRASCINA else if (volo != null || resta > 0) Mano.LASCIATI else Mano.VIA
+                posto?.takeIf { larga > 0 }?.let {
+                    val centro = it.center.x / densita
+                    // Il mazzetto tocca l'acqua poco dopo che si è lasciato.
+                    if (resta > TUFFO && resta - dt <= TUFFO) acqua.tuffo(centro, larga)
+                    acqua.passo(dt, larga, mano, m.dito.x / densita, (it.top - m.dito.y) / densita, centro, m.tiro.forza, m.presa)
+                }
+                resta -= dt
+                giro++
+            } while (m.inMano?.let(::riceve) == true || resta > 0 || !acqua.ferma)
+        }
+    }
+    return {
+        giro
+        larga = size.width / densita
+        val posto = m.calamita
+        if (spente && inMano) acqua.immobile(larga, (posto?.center?.x ?: 0f) / densita, m.presa)
+        if (if (spente) inMano else !acqua.ferma) {
+            // Con i tre tasti di Android l'acqua sta sopra di loro.
+            val fondo = size.height + sotto
+            val zero = size.height + minOf(sotto.toFloat(), 24.dp.toPx())
+            val passo = size.width / (Acqua.PUNTI - 1)
+            for (v in arrayOf(acqua.dietro, acqua.davanti)) {
+                fun y(i: Int) = zero - acqua.altezza(v, i) * densita
+                sagoma.rewind()
+                sagoma.moveTo(0f, fondo)
+                sagoma.lineTo(0f, y(0))
+                for (i in 0 until Acqua.PUNTI - 1) sagoma.quadraticTo(i * passo, y(i), (i + .5f) * passo, (y(i) + y(i + 1)) / 2)
+                sagoma.lineTo(size.width, y(Acqua.PUNTI - 1))
+                sagoma.lineTo(size.width, fondo)
+                sagoma.close()
+                drawPath(sagoma, c.accento, if (v === acqua.dietro) .38f else 1f)
+            }
+            for (g in acqua.gocce) drawCircle(c.accento, g.raggio * densita, Offset(g.x * densita, zero - g.y * densita))
+        }
+    }
+}
+
+/** Quanto resta l'acqua dopo che i file sono caduti, e quando mancano [TUFFO] secondi alla fine si increspa. */
+private const val TEMPO = 1.2f
+private const val TUFFO = 1.02f
 
 @Composable
 private fun Linguetta(m: Modello, p: Pannello, mod: Modifier) {
@@ -208,13 +286,11 @@ private fun Linguetta(m: Modello, p: Pannello, mod: Modifier) {
     val aperta = m.attivo == p.numero
     val fonte = cartella?.let { m.fonte(it) }
     val inFonte = fonte != null && fonte.percorso == cartella
-    // Mentre si trascina, l'altro pannello si fa avanti e tira i file verso di sé.
+    // Mentre si trascina, l'altro pannello tira i file verso di sé.
     val chiama = cartella != null && m.inMano.let { it != null && it.da !== p } && !m.fonteDi(cartella).solaLettura
     val presa = chiama && m.presa
-    val alza by animateFloatAsState(if (chiama) 1f else 0f, spring(.6f, Spring.StiffnessMediumLow))
     val stretta by animateFloatAsState(if (presa) 1f else 0f, spring(.6f, Spring.StiffnessMedium))
-    val fondo by animateColorAsState(if (presa) c.accento else c.barra, tween(140))
-    val colore by animateColorAsState(if (presa) c.suAccento else if (aperta) c.testo else c.secondario, tween(200))
+    val colore by animateColorAsState(if (presa || aperta) c.testo else c.secondario, tween(200))
     // Nel pannello aperto il nome cresce e prende il posto dell'icona.
     val primo by animateFloatAsState(if (aperta) 1f else 0f, spring(.75f, Spring.StiffnessMediumLow))
     val colpo = remember { Animatable(0f) }
@@ -233,11 +309,10 @@ private fun Linguetta(m: Modello, p: Pannello, mod: Modifier) {
                 val verso = m.calamita?.let { m.dito - it.center } ?: Offset.Zero
                 val massimo = 11.dp.toPx()
                 translationX = (verso.x * .12f).coerceIn(-massimo, massimo) * tende
-                translationY = -6.dp.toPx() * alza + (verso.y * .12f).coerceIn(-massimo, massimo) * tende
-                scaleX = 1 + .03f * alza + .04f * stretta + .08f * colpo.value
-                scaleY = 1 + .06f * alza + .08f * stretta + .16f * colpo.value
+                translationY = -3.dp.toPx() * stretta + (verso.y * .12f).coerceIn(-massimo, massimo) * tende
+                scaleX = 1 + .05f * stretta + .06f * colpo.value
+                scaleY = scaleX
             }.cede(tocco, MEDIA).heightIn(min = 54.dp).clip(CircleShape)
-                .drawBehind { if (chiama || alza > .01f) drawRect(fondo) }
                 // Non Role.Tab: a una scheda già scelta il lettore di schermo toglie il tocco, che qui cambia la fonte.
                 .selectable(aperta, tocco, LocalIndication.current, role = Role.Button) { if (!aperta) m.attivo = p.numero else if (cartella != null) m.scegliFonte = p }
                 .padding(horizontal = 12.dp),
@@ -255,7 +330,7 @@ private fun Linguetta(m: Modello, p: Pannello, mod: Modifier) {
                 )
                 // Nella radice di una fonte basta il suo nome.
                 if (fonte != null && !inFonte) Text(
-                    fonte.nome, color = if (presa) colore else c.secondario, fontSize = 12.5.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fonte.nome, color = c.secondario, fontSize = 12.5.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
             if (aperta && cartella != null) Icon(Icone.giuPiccolo, null, Modifier.padding(start = 6.dp).size(18.dp).semantics { contentDescription = cambia }, tint = colore)

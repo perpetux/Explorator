@@ -56,7 +56,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -195,7 +197,7 @@ fun Schermata(m: Modello, chiediNotifiche: () -> Unit) = CompositionLocalProvide
                         val t = if (targetState) slideInVertically(passo) { it } togetherWith ExitTransition.KeepUntilTransitionsFinished
                         else EnterTransition.None togetherWith slideOutVertically(passo) { it }
                         t.targetContentZIndex = if (targetState) 1f else 0f
-                        t using SizeTransform { _, _ -> snap() }
+                        t using SizeTransform(clip = false) { _, _ -> snap() }
                     },
                 ) { azioni ->
                     val esce = transition.targetState != EnterExitState.Visible
@@ -263,9 +265,9 @@ private fun Divisorio(m: Modello, sposta: (Float) -> Unit) {
 }
 
 @Composable
-fun Barra(mod: Modifier = Modifier, contenuto: @Composable RowScope.() -> Unit) {
+fun Barra(mod: Modifier = Modifier, sotto: DrawScope.() -> Unit = {}, contenuto: @Composable RowScope.() -> Unit) {
     val c = LocalColori.current
-    Column(mod.fillMaxWidth().background(c.sfondo)) {
+    Column(mod.fillMaxWidth().background(c.sfondo).drawBehind(sotto)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.linea))
         Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(horizontal = 6.dp), Arrangement.SpaceAround, Alignment.CenterVertically, contenuto)
     }
