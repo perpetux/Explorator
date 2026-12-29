@@ -12,7 +12,9 @@ import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import com.perpetux.explorator.link.FonteLink
 import com.perpetux.explorator.nucleo.frazione
+import com.perpetux.explorator.salva.FonteCondivisa
 import com.perpetux.explorator.salva.avvisaInterrotto
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,8 +47,9 @@ class ServizioCoda : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        // Android ha chiuso l'app a metà e riconsegna la richiesta: la coda però è persa.
-        if (flags and START_FLAG_REDELIVERY != 0 && (application as App).coda.lavori.value.isEmpty()) avvisaInterrotto(this)
+        // Android ha chiuso l'app a metà e riconsegna la richiesta: i file di altre app però sono persi.
+        val lavori = (application as App).coda.lavori.value
+        if (flags and START_FLAG_REDELIVERY != 0 && lavori.none { it.richiesta.origine is FonteCondivisa }) avvisaInterrotto(this)
         giro?.cancel()
         giro = ambito.launch {
             val coda = (application as App).coda
@@ -60,7 +63,8 @@ class ServizioCoda : Service() {
             stopSelf(id)
         }
         // Con START_NOT_STICKY i permessi sui file di altre app finirebbero subito.
-        return if (i?.clipData != null) START_REDELIVER_INTENT else START_NOT_STICKY
+        // Gli scaricamenti si riprendono da soli quando l'app riparte: conviene che Android la riapra.
+        return if (i?.clipData != null) START_REDELIVER_INTENT else if (lavori.any { it.richiesta.origine is FonteLink }) START_STICKY else START_NOT_STICKY
     }
 
     // Android 15: dopo sei ore al giorno il servizio deve fermarsi. La coda resta in pausa, si riprende dall'app.

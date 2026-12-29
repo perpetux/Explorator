@@ -183,7 +183,7 @@ class Motore(
                 r.conflitto == Conflitto.SOSTITUISCI -> { serve += maxOf(0, d - esistente.dimensione); picco = maxOf(picco, minOf(d, esistente.dimensione)) }
                 else -> Unit
             }
-            if (r.origine.occupa) picco = maxOf(picco, d)
+            if (r.origine.occupa) picco = maxOf(picco, d - r.origine.presi(v.percorso))
             a = a.copy(totale = a.totale + maxOf(0, v.dimensione), fileTotali = a.fileTotali + 1)
         } else if (!inRadice || !dentroSeStessa(v)) {
             // Un errore qui si ripresenta, e si segnala, durante la copia.
@@ -230,7 +230,11 @@ class Motore(
                 else -> sostituisci = true
             }
             val prima = if (r.azione == Azione.SPOSTA) r.origine.voce(v.percorso) else null
-            val (arrivato, byte) = copiaFile(p, cartella, nome, sostituisci, partenza)
+            val (arrivato, byte) = try { copiaFile(p, cartella, nome, sostituisci, partenza) } catch (e: Exception) {
+                r.origine.consegnato(v.percorso, false)
+                throw e
+            }
+            r.origine.consegnato(v.percorso, true)
             if (r.azione == Azione.SPOSTA) {
                 if (!eliminabile(v, prima, arrivato, byte)) throw IOException(v.percorso)
                 r.origine.elimina(v.percorso)

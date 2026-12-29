@@ -43,6 +43,10 @@ interface Fonte {
      */
     suspend fun prepara(v: Voce, respiro: suspend () -> Unit, avanza: (Long) -> Unit): Voce = v
     fun leggi(percorso: String): InputStream
+    /** Il file preparato e letto è arrivato a destinazione, oppure no: ciò che si teneva da parte non serve più. */
+    fun consegnato(percorso: String, riuscito: Boolean) {}
+    /** Con [occupa]: byte di questo file che sono già sul telefono. */
+    fun presi(percorso: String): Long = 0
     fun scrivi(cartella: String, nome: String, sostituisci: Boolean): Scrittura
     fun creaCartella(cartella: String, nome: String): String
     fun rinomina(percorso: String, nome: String): String

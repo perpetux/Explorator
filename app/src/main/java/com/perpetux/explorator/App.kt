@@ -32,7 +32,12 @@ class App : Application(), ImageLoaderFactory {
         if (interrotte.isNotEmpty()) thread { FonteLocale.pulisci(interrotte) }
         coda = Coda(this)
         link = Link(this)
-        link.pulisci()
+        val rimasti = link.rimasti()
+        thread {
+            // Fino alla 0.3.1 i pezzi stavano qui.
+            File(cacheDir, "link").deleteRecursively()
+            for (r in rimasti) link.riprendi(r)?.let { coda.riprendi(it) }
+        }
         val t = Telegram(this, filoTelegram())
         telegram = FonteTelegram(t, Indice(this))
         t.suUscita = { telegram.dimentica() }

@@ -58,13 +58,52 @@ if esiti[-1]:
 sh('input keyevent 4; input keyevent 4')
 
 # Come i reel recenti: la qualità più alta è VP9 in un MP4, che Android non sa unire all'audio. Va scelta quella che si può unire.
-import json, tempfile
+import hashlib, http.server, json, re, tempfile, threading
 sito = tempfile.mkdtemp()
 def crea(nome, *video):
     os.makedirs(f'{sito}/{nome}')
     v = [x for i, (codec, alto) in enumerate(video) for x in ('-map', '0:v', f'-c:v:{i}', codec, f'-filter:v:{i}', f'scale=-2:{alto}')]
     subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc=s=640x480:d=6:r=24', '-f', 'lavfi', '-i', 'sine=d=6', *v, '-map', '1:a', '-c:a', 'aac',
                     '-pix_fmt', 'yuv420p', '-dash_segment_type', 'mp4', '-f', 'dash', f'{sito}/{nome}/{nome}.mpd'], check=True)
+
+def server_lento(cartella):
+    """Dà N.mp4 dal file lentoN.mp4 a circa 1 MB al secondo, anche a pezzi, e conta i byte mandati."""
+    class G(http.server.BaseHTTPRequestHandler):
+        def do_HEAD(self):
+            self.do_GET()
+
+        def do_GET(self):
+            n = int(self.path.strip('/').split('.')[0])
+            d = open(f'{cartella}/lento{n}.mp4', 'rb').read()
+            m = re.match(r'bytes=(\d+)-(\d*)', self.headers.get('Range') or '')
+            da, a = (int(m[1]), min(int(m[2] or len(d) - 1), len(d) - 1)) if m else (0, len(d) - 1)
+            self.send_response(206 if m else 200)
+            self.send_header('Content-Type', 'video/mp4')
+            self.send_header('Accept-Ranges', 'bytes')
+            self.send_header('ETag', f'"{n}"')
+            self.send_header('Content-Length', str(a - da + 1))
+            if m:
+                self.send_header('Content-Range', f'bytes {da}-{a}/{len(d)}')
+            self.end_headers()
+            if self.command == 'HEAD':
+                return
+            try:
+                for i in range(da, a + 1, 65536):
+                    p = d[i:min(i + 65536, a + 1)]
+                    self.wfile.write(p)
+                    s.mandati[n] = s.mandati.get(n, 0) + len(p)
+                    time.sleep(0.06)
+            except OSError:
+                pass
+
+        def log_message(self, *a):
+            pass
+    s = http.server.ThreadingHTTPServer(('0.0.0.0', 8124), G)
+    s.mandati = {}
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    return s
+
+
 crea('misto', ('libvpx-vp9', 480), ('libx264', 240))
 crea('soloVp9', ('libvpx-vp9', 480))
 servizio = subprocess.Popen([sys.executable, '-m', 'http.server', '8123', '-d', sito], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -111,6 +150,52 @@ try:
         controlla('elenco in mp3', f'ls {R}/Raccolta', '1 Brano 1.mp3\n2 Brano 2.mp3', attesa=120)
         sh(f'cp "{R}/Raccolta/2 Brano 2.mp3" {R}/secondo.mp3')
         guarda_mp3('dall elenco', f'{R}/secondo.mp3', 4, 'Brano 2')
+    sh('input keyevent 4; input keyevent 4')
+    # L'app chiusa a metà di un elenco: riaperta, finisce senza rifare ciò che è arrivato e senza doppioni.
+    with open(f'{sito}/lungo.xml', 'w') as f:
+        f.write('<?xml version="1.0"?><rss version="2.0"><channel><title>Lungo</title>' + ''.join(
+            f'<item><title>Parte {n}</title><enclosure url="http://10.0.2.2:8124/{n}.mp4" type="video/mp4"/></item>' for n in (1, 2, 3)) + '</channel></rss>')
+    pesi = {}
+    for n in (1, 2, 3):
+        # Video veri, allungati con un blocco «free» per durare qualche secondo.
+        d = open(f'{sito}/{min(n, 2)}.mp4', 'rb').read()
+        d += (12_000_000).to_bytes(4, 'big') + b'free' + os.urandom(12_000_000 - 8)
+        pesi[n] = len(d)
+        open(f'{sito}/lento{n}.mp4', 'wb').write(d)
+    lento = server_lento(sito)
+    condividi('http://10.0.2.2:8123/lungo.xml')
+    esiti.append(aspetta('3/3', 90))
+    print('OK ' if esiti[-1] else 'NO ', 'elenco lungo letto', flush=True)
+    if esiti[-1]:
+        tocca('Save')
+        controlla('primo arrivato', f'ls {R}/Lungo', '1 Parte 1.mp4', attesa=120)
+        # Il secondo è a metà.
+        fine_ = time.time() + 60
+        while lento.mandati.get(2, 0) < 4_000_000 and time.time() < fine_:
+            time.sleep(0.2)
+        sh(f'am force-stop {PKG}')
+        time.sleep(3)
+        prima = dict(lento.mandati)
+        print('Mandati prima della chiusura:', prima, sh(f'ls -a {R}/Lungo'), flush=True)
+        lento.mandati.clear()
+        sh(f'am start -n {PKG}/.MainActivity')
+        time.sleep(3)
+        foto('77-ripreso')
+        controlla('elenco ripreso dopo la chiusura', f'ls {R}/Lungo', '1 Parte 1.mp4\n2 Parte 2.mp4\n3 Parte 3.mp4', attesa=180)
+        print('Mandati dopo:', lento.mandati, flush=True)
+        esiti.append(1 not in lento.mandati and lento.mandati.get(2, 0) < pesi[2] - 2_000_000)
+        print('OK ' if esiti[-1] else 'NO ', 'ripreso da dove era', flush=True)
+        for n in (1, 2, 3):
+            esiti.append(sh(f'md5sum "{R}/Lungo/{n} Parte {n}.mp4"').split()[0] == hashlib.md5(open(f'{sito}/lento{n}.mp4', 'rb').read()).hexdigest())
+            print('OK ' if esiti[-1] else 'NO ', f'parte {n} intera', flush=True)
+        # Finito: riaprire non deve rifare niente.
+        time.sleep(3)
+        lento.mandati.clear()
+        sh(f'am force-stop {PKG}; am start -n {PKG}/.MainActivity')
+        time.sleep(10)
+        esiti.append(not lento.mandati and len(sh(f'ls {R}/Lungo').split('\n')) == 3)
+        print('OK ' if esiti[-1] else 'NO ', 'finito, non riparte', lento.mandati, flush=True)
+    lento.shutdown()
     sh('input keyevent 4; input keyevent 4')
     # Senza alternative non può riuscire: l'errore deve dire perché.
     condividi('http://10.0.2.2:8123/soloVp9/soloVp9.mpd')

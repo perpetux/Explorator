@@ -2,6 +2,8 @@ package com.perpetux.explorator.link
 
 import android.content.Context
 import android.webkit.MimeTypeMap
+import com.perpetux.explorator.nucleo.Richiesta
+import com.perpetux.explorator.salva.avvisaInterrotto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -11,12 +13,15 @@ import java.net.URI
 /** Cerca ciò che si può scaricare da un link: file diretto, motori di UniDown, pagina di Instagram. */
 class Link(private val c: Context) {
     private val motori = Motori(c)
-    private val cartella = File(c.cacheDir, "link")
+    private val cartella = File(c.noBackupFilesDir, "scaricamenti")
 
-    /** All'avvio nessuno sta scaricando: ciò che è rimasto non serve più. */
-    fun pulisci() { cartella.deleteRecursively() }
+    fun fonte(voci: List<DaScaricare>, dentro: String?) =
+        FonteLink(voci, dentro, Registro(File(cartella, "${System.currentTimeMillis()}-${System.nanoTime()}")), motori)
 
-    fun fonte(voci: List<DaScaricare>, dentro: String?) = FonteLink(voci, dentro, cartella, motori)
+    /** Scaricamenti rimasti a metà, dal più vecchio: da leggere all'avvio, prima che ne partano di nuovi. */
+    fun rimasti(): List<Registro> = cartella.listFiles().orEmpty().sortedBy { it.name }.map(::Registro)
+
+    fun riprendi(g: Registro): Richiesta? = riprendi(g, motori) { avvisaInterrotto(c) }
 
     /** Nullo se dal link non si scarica niente. */
     suspend fun cerca(link: String): Trovato? {

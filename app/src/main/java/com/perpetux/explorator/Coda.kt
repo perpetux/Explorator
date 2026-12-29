@@ -26,6 +26,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -45,6 +46,9 @@ class Coda(private val contesto: Context) {
 
     val lavori = MutableStateFlow<List<Lavoro>>(emptyList())
     val pausa = MutableStateFlow(false)
+    private val pref = contesto.getSharedPreferences("coda", Context.MODE_PRIVATE)
+    /** L'app è stata chiusa con la coda in pausa. */
+    private val eraInPausa = pref.getBoolean("pausa", false)
     private val esiti = Channel<Finito>(Channel.UNLIMITED)
     /** Se la schermata è chiusa gli esiti aspettano: si vedono alla riapertura. */
     val finiti = esiti.receiveAsFlow()
@@ -56,6 +60,7 @@ class Coda(private val contesto: Context) {
     @Synchronized
     fun aggiungi(r: Richiesta, concessioni: ClipData? = null): Boolean {
         val l = Lavoro(prossimo++, r)
+        (r.origine as? FonteLink)?.registra(r.percorsi, r.cartella, r.conflitto)
         lavori.update { it + l }
         if (inCorso == null) avvia()
         val i = Intent(contesto, ServizioCoda::class.java)
@@ -66,12 +71,23 @@ class Coda(private val contesto: Context) {
         return runCatching { ContextCompat.startForegroundService(contesto, i) }.isSuccess
     }
 
+    init { ambito.launch { pausa.drop(1).collect { pref.edit().putBoolean("pausa", it).apply() } } }
+
+    /** Uno scaricamento rimasto a metà: se era in pausa, ci resta. */
+    fun riprendi(r: Richiesta) {
+        if (eraInPausa && lavori.value.isEmpty()) pausa.value = true
+        aggiungi(r)
+    }
+
     @Synchronized
     fun annulla(l: Lavoro) {
         if (lavori.value.firstOrNull() === l) {
             pausa.value = false
             inCorso?.cancel()
-        } else lavori.update { it - l }
+        } else {
+            lavori.update { it - l }
+            (l.richiesta.origine as? FonteLink)?.let { ambito.launch { it.chiudi() } }
+        }
     }
 
     @OptIn(DelicateCoroutinesApi::class)
@@ -114,6 +130,8 @@ class Coda(private val contesto: Context) {
                     MediaScannerConnection.scanFile(contesto, daGalleria.toTypedArray(), null, null)
                 }
                 val f = Finito(l.richiesta, esito, annullata = fatto == null)
+                // Prima dell'esito: chi riprova registra di nuovo.
+                (l.richiesta.origine as? FonteLink)?.chiudi()
                 esiti.trySend(f)
                 if (l.richiesta.origine is FonteCondivisa || l.richiesta.origine is FonteLink) runCatching { avvisaSalvato(contesto, f) }
                 lavori.update { it - l }

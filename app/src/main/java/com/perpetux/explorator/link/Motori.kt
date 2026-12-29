@@ -54,12 +54,18 @@ fun leggiPyPI(r: JSONObject): Pair<String, Pacchetto> {
     throw IOException("PyPI")
 }
 
+/** Ciò che serve di [Motori] a chi scarica. */
+interface Esecutore {
+    suspend fun esegui(vararg argomenti: String, riga: (JSONObject) -> Unit = {}): JSONObject
+    suspend fun aggiornaPerErrore(): Boolean
+}
+
 /**
  * Python e i programmi che leggono le pagine. Python è nell'app; yt-dlp e gallery-dl si aggiornano da soli.
  * gallery-dl è GPL-2.0: non sta nell'app, lo scarica il telefono da PyPI e resta un programma a parte.
  * Una versione nuova prende il posto della vecchia solo se l'impronta è giusta e se parte.
  */
-class Motori(private val c: Context) {
+class Motori(private val c: Context) : Esecutore {
     private val base = File(c.noBackupFilesDir, "motori")
     private val lib = File(c.applicationInfo.nativeLibraryDir)
     private val pref = c.getSharedPreferences("motori", Context.MODE_PRIVATE)
@@ -111,7 +117,7 @@ class Motori(private val c: Context) {
     suspend fun scriptInstagram(): String { prepara(); return File(regole, "instagram.js").readText() }
 
     /** Esegue ponte.py; [riga] riceve ogni riga, l'ultima è il risultato. Interrompere la coroutine chiude il programma. */
-    suspend fun esegui(vararg argomenti: String, riga: (JSONObject) -> Unit = {}): JSONObject {
+    override suspend fun esegui(vararg argomenti: String, riga: (JSONObject) -> Unit): JSONObject {
         prepara()
         return lancia(versioneYt?.let { File(base, "yt-dlp-$it") }, versioneGalleria?.let { File(base, "gallery-dl-$it") }, argomenti.asList(), regole, riga)
     }
@@ -158,7 +164,7 @@ class Motori(private val c: Context) {
     }
 
     /** Un sito non si legge più: forse c'è già una versione che lo sa fare. Vero se un motore è cambiato e conviene riprovare. */
-    suspend fun aggiornaPerErrore(): Boolean {
+    override suspend fun aggiornaPerErrore(): Boolean {
         val arrivata = synchronized(this) { galleria }?.takeIf { it.isActive }?.await() == true
         if (ora() - pref.getLong(QUANDO, 0) < ORA) return arrivata
         val g = aggiornaGalleria()
