@@ -1,6 +1,7 @@
 package com.perpetux.explorator.ui
 
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.platform.LocalDensity
 import com.perpetux.explorator.Acqua
@@ -167,13 +168,18 @@ fun FoglioFonti(m: Modello) {
 @Composable
 fun BarraPannelli(m: Modello) {
     val c = LocalColori.current
-    val dove = animateFloatAsState(m.attivo.toFloat(), tween(320, easing = Posa))
+    // Cambiando pannello la collina si abbassa dov'era mentre un'altra si alza sotto quello toccato.
+    val cime = remember { m.pannelli.map { Animatable(if (m.attivo == it.numero) 1f else 0f) } }
+    for ((i, cima) in cime.withIndex()) LaunchedEffect(m.attivo == i) {
+        if (m.attivo != i) cima.animateTo(0f, spring(1f, 900f))
+        else if (cima.value < 1f) { delay(70); cima.animateTo(1f, spring(.62f, 620f)) }
+    }
     // Mentre si trascina la collina si abbassa: conta l'altro pannello.
     val alta = animateFloatAsState(if (m.inMano != null) .35f else 1f, tween(200))
     // Il posto in cui sale la collina; sotto la barra per incollare non deve vedersi l'elenco.
     Spacer(Modifier.fillMaxWidth().height(15.dp).then(if (m.appunti != null) Modifier.background(c.sfondo) else Modifier))
     Barra(
-        // Il bordo della barra fa una collina sopra il pannello aperto, e passa da uno all'altro.
+        // Il bordo della barra fa una collina sopra il pannello aperto.
         // La curva è un'immagine già pronta: disegnarla sfumata a ogni fotogramma blocca alcune schede grafiche.
         Modifier.drawWithCache {
             val largo = 75.dp.toPx()
@@ -196,8 +202,10 @@ fun BarraPannelli(m: Modello) {
             onDrawWithContent {
                 drawContent()
                 val passo = (size.width - 18.dp.toPx()) / 2
-                val x = 12.dp.toPx() + dove.value * passo + (passo - 6.dp.toPx()) / 2
-                drawImage(collina, Offset(round(x - largo), round(.5.dp.toPx() - y)))
+                for ((i, cima) in cime.withIndex()) if (cima.value > .01f) {
+                    val x = 12.dp.toPx() + i * passo + (passo - 6.dp.toPx()) / 2
+                    scale(1f, cima.value, Offset(0f, .5.dp.toPx())) { drawImage(collina, Offset(round(x - largo), round(.5.dp.toPx() - y))) }
+                }
             }
         },
         velo(m),
