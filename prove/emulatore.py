@@ -267,7 +267,11 @@ a = trova('due.txt')
 sh(f'input draganddrop {a[0]} {a[1]} {a[0] + 200} {a[1] + int(150 * DP)} 1200')
 time.sleep(1)
 # Si lascia sopra la linguetta senza toccarla: deve bastare. Piano: l'emulatore lento salta le ultime posizioni del dito
-sh(f'input draganddrop {a[0]} {a[1]} {b[0]} {b[1] - int(38 * DP)} 5000')
+# Un evento alla volta: «draganddrop» a volte parte prima che la pressione lunga sia scattata.
+fine_y = b[1] - int(38 * DP)
+passi = [(a[0] + (b[0] - a[0]) * i // 12, a[1] + (fine_y - a[1]) * i // 12) for i in range(1, 13)]
+sh(f'input motionevent DOWN {a[0]} {a[1]}; sleep 1.2; ' + ''.join(f'input motionevent MOVE {x} {y}; sleep .1; ' for x, y in passi)
+   + f'sleep .6; input motionevent UP {b[0]} {fine_y}')
 time.sleep(1)
 tocca('Copy')
 controlla('la linguetta attira', 'ls /sdcard/DCIM/Camera | grep -c txt', '2')
