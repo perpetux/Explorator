@@ -22,7 +22,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.perpetux.explorator.Modello
-import androidx.compose.runtime.collectAsState
 import com.perpetux.explorator.R
 import com.perpetux.explorator.locale.Cestinato
 import com.perpetux.explorator.nucleo.Voce
@@ -42,7 +41,7 @@ fun VistaCestino(m: Modello) {
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 4.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Tasto(Icone.ind, stringResource(R.string.indietro)) { m.chiudiCestino() }
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.cestino), color = c.testo, fontFamily = Titoli, fontWeight = FontWeight(680), fontSize = 21.sp)
+                    Text(stringResource(R.string.cestino), color = c.testo, fontFamily = Titoli, fontWeight = FontWeight(750), fontSize = 21.sp)
                     Text(
                         if (scelti.isEmpty()) m.plurale(R.plurals.elementi, m.cestinati.size) else m.plurale(R.plurals.selezionati, scelti.size),
                         color = c.segno, fontSize = 12.5.sp,
@@ -64,8 +63,8 @@ fun VistaCestino(m: Modello) {
                             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
                         ) {
                             Box(Modifier.size(40.dp).clip(RoundedCornerShape(7.dp)).background(c.superficie), Alignment.Center) {
-                                if (scelto) Box(Modifier.fillMaxSize().background(c.accento), Alignment.Center) {
-                                    Icon(Icone.spunta, null, Modifier.size(24.dp), tint = c.suAccento)
+                                if (scelto) Box(Modifier.fillMaxSize().background(c.ambra), Alignment.Center) {
+                                    Icon(Icone.spunta, null, Modifier.size(24.dp), tint = c.suAmbra)
                                 } else Anteprima(remember(x) { voce(x) }, Modifier.fillMaxSize())
                             }
                             Column(Modifier.weight(1f)) {
@@ -80,8 +79,7 @@ fun VistaCestino(m: Modello) {
                     }
                 }
             }
-            val lavori by m.coda.lavori.collectAsState()
-            if (lavori.isNotEmpty()) Trasferimento(m, lavori.size)
+            Trasferimento(m)
             if (m.cestinati.isNotEmpty()) Barra {
                 if (scelti.isEmpty()) Comando(Icone.cest, stringResource(R.string.svuota)) { elimina = m.cestinati.map { it.id } } else {
                     Comando(Icone.ripristina, stringResource(R.string.recupera)) { m.ripristina(scelti.toList()) }
@@ -90,7 +88,7 @@ fun VistaCestino(m: Modello) {
             }
         }
     }
-    elimina?.let { e -> Scelta(m.plurale(R.plurals.elimina_n, e.size), { elimina = null }, R.string.elimina to { m.eliminaPerSempre(e) }) }
+    elimina?.let { e -> SceltaElimina(m.plurale(R.plurals.elimina_n, e.size), { elimina = null }) { m.eliminaPerSempre(e) } }
 }
 
 private fun voce(x: Cestinato) = Voce(x.file.path, x.file.name, x.file.isDirectory, x.file.length(), x.file.lastModified())

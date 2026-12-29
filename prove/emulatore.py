@@ -254,6 +254,27 @@ tocca('Copy')
 controlla('trascina su una linguetta', f'cmp {R}/arrivo/due.txt /sdcard/DCIM/Camera/due.txt && echo uguali', 'uguali')
 sh('rm /sdcard/DCIM/Camera/due.txt')
 
+# Le stesse cose con le animazioni accese, filmate: cartelle, scelta, ritorno a vuoto e calamita
+DP = int(re.findall(r'\d+', sh('wm density'))[-1]) / 160
+sh('settings put global animator_duration_scale 1')
+time.sleep(1)
+film = subprocess.Popen(['adb', 'shell', 'screenrecord --size 540x1200 --bit-rate 6000000 --time-limit 30 /sdcard/film.mp4'])
+time.sleep(1)
+tocca('Back')
+tocca('arrivo')
+lungo('uno.txt')
+a = trova('due.txt')
+sh(f'input draganddrop {a[0]} {a[1]} {a[0] + 200} {a[1] + int(150 * DP)} 1200')
+time.sleep(1)
+# Si lascia sopra la linguetta senza toccarla: deve bastare. Piano: l'emulatore lento salta le ultime posizioni del dito
+sh(f'input draganddrop {a[0]} {a[1]} {b[0]} {b[1] - int(38 * DP)} 5000')
+time.sleep(1)
+tocca('Copy')
+controlla('la linguetta attira', 'ls /sdcard/DCIM/Camera | grep -c txt', '2')
+film.wait()
+adb('pull', '/sdcard/film.mp4', f'{FOTO}/film-movimenti.mp4')
+sh('rm /sdcard/film.mp4 /sdcard/DCIM/Camera/*.txt; settings put global animator_duration_scale 0')
+
 # Preferiti, percorso, dettagli
 tocca('Menu')
 tocca('Add to favorites')
@@ -262,9 +283,12 @@ trova('Copy path')
 foto('31-percorso')
 tocca('prova')
 trova('partenza')
-for _ in range(3):
+# Downloads era stata aperta dalle fonti: da lì si torna alle fonti, non alla memoria del telefono
+for _ in range(2):
     tocca('Back')
 trova('Trash')
+esiti.append(True)
+print('OK  indietro torna alle fonti')
 foto('32-fonti')
 tocca('arrivo')
 lungo('rinominato.txt')
@@ -283,6 +307,8 @@ tocca('arrivo')
 lungo('enorme.bin')
 tocca('Copy')
 tocca('Back')
+tocca('Downloads')
+tocca('prova')
 tocca('partenza')
 tocca('Paste')
 trova('Retry')
@@ -426,8 +452,7 @@ if not disco or not volume:
     print('NO  scheda virtuale non montata', disco, sh('sm list-volumes all'))
 else:
     sh(f'echo scheda > /storage/{volume[2]}/scheda.txt')
-    for _ in range(4):
-        tocca('Back')
+    alle_fonti()
     time.sleep(2)
     foto('43-scheda')
     scheda = [x for x, _, _ in nodi() if re.search(r'SD|USB|Virtual|' + volume[2], x)]
@@ -455,8 +480,7 @@ esiti.append(True)
 print('OK  la cartella aperta resta aperta', flush=True)
 
 # Cestino
-for _ in range(4):
-    tocca('Back')
+alle_fonti()
 tocca('Trash')
 trova('interna')
 foto('35-cestino')
@@ -464,7 +488,11 @@ tocca('rinominato.txt')
 tocca('Restore')
 controlla('ripristina', f'ls {R}/arrivo/rinominato.txt', f'{R}/arrivo/rinominato.txt')
 tocca('Empty trash')
+# Un tocco breve non elimina: si tiene premuto
 tocca('Delete')
+foto('35b-tieni-premuto')
+controlla('un tocco breve non elimina', 'ls -A /sdcard/.explorator-cestino | wc -l | grep -vx 1 | wc -l', '1')
+lungo('Delete', tempo=1500)
 controlla('svuota il cestino', 'ls -A /sdcard/.explorator-cestino', '.nomedia')
 trova('Trash is empty')
 tocca('Back')
@@ -501,6 +529,8 @@ sh('wm user-rotation lock 0')
 time.sleep(3)
 
 # In italiano: le etichette devono starci
+LUNGO = 'cartella-dal-nome-lungo-1.3.0'
+sh(f'mkdir -p {R}/arrivo/{LUNGO}')
 sh(f'cmd locale set-app-locales {PKG} --locales it-IT')
 time.sleep(3)
 sh(f'am start -n {PKG}/.MainActivity')
@@ -510,6 +540,51 @@ tocca('Peso')
 foto('18-italiano')
 sh('input keyevent 4')
 foto('19-ordine-dall-alto')
+
+# Il resto dei movimenti, con le animazioni accese: lettere nel cestino, icone che cambiano, puntina, interruttore, giorno e notte
+sh('settings put global animator_duration_scale 1')
+time.sleep(1)
+film = subprocess.Popen(['adb', 'shell', 'screenrecord --size 540x1200 --bit-rate 6000000 --time-limit 60 /sdcard/film2.mp4'])
+time.sleep(1)
+lungo('uno.txt')
+tocca('Elimina')
+controlla('le lettere e poi il cestino', f'ls {R}/arrivo/uno.txt 2>/dev/null | wc -l', '0')
+vista = 'Griglia' if any(d == 'Griglia' for _, d, _ in nodi()) else 'Elenco'
+tocca(vista)
+tocca('Elenco' if vista == 'Griglia' else 'Griglia')
+tocca('Menu')
+tocca('Impostazioni')
+tocca('Pannelli')
+tocca('Riapri le ultime cartelle')
+tocca('Riapri le ultime cartelle')
+tocca('Indietro')
+tocca('Aspetto')
+tocca('Chiaro')
+tocca('Scuro')
+sh('pkill -INT screenrecord')
+film.wait()
+time.sleep(1)
+adb('pull', '/sdcard/film2.mp4', f'{FOTO}/film-secondo-giro.mp4')
+sh('rm /sdcard/film2.mp4; settings put global animator_duration_scale 0')
+
+# Da un pannello all'altro con un nome lungo: le lettere non devono cambiare mentre la linguetta cresce
+tocca('Indietro')
+tocca('Indietro')
+sh('settings put global animator_duration_scale 1')
+time.sleep(1)
+try:
+    tocca(LUNGO)
+    y = max(centro(b)[1] for x, d, b in nodi() if LUNGO in (x, d) or '…' in x)
+    film = subprocess.Popen(['adb', 'shell', 'screenrecord --size 540x1200 --bit-rate 6000000 --time-limit 9 /sdcard/film3.mp4'])
+    time.sleep(1)
+    for x in (270, 810, 270, 810):
+        sh(f'input tap {x} {y}')
+        time.sleep(1.2)
+    film.wait()
+    adb('pull', '/sdcard/film3.mp4', f'{FOTO}/film-nomi.mp4')
+except (Exception, SystemExit) as e:
+    print('AVVISO nome lungo non filmato:', e)
+sh('rm -f /sdcard/film3.mp4; settings put global animator_duration_scale 0')
 
 # Icona nella schermata iniziale e nell'elenco delle app, chiaro e scuro
 for tema in ('no', 'yes'):

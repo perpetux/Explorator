@@ -31,15 +31,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.perpetux.explorator.Aggiornamento
+import com.perpetux.explorator.Aggiornatore
 import com.perpetux.explorator.BuildConfig
 import com.perpetux.explorator.Modello
-import com.perpetux.explorator.Nuova
 import com.perpetux.explorator.R
 import com.perpetux.explorator.Sezione
 import com.perpetux.explorator.Tema
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 private const val CODICE = "https://github.com/perpetux/Explorator"
 
@@ -85,7 +82,7 @@ fun Impostazioni(m: Modello, largo: Boolean) {
                 Tasto(Icone.ind, stringResource(R.string.indietro), azione = chiudi)
                 Text(
                     stringResource(if (largo || aperta == null) R.string.impostazioni else aperta.titolo),
-                    color = c.testo, fontFamily = Titoli, fontWeight = FontWeight(680), fontSize = 23.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = c.testo, fontFamily = Titoli, fontWeight = FontWeight(750), fontSize = 23.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
             if (largo) Row(Modifier.fillMaxSize()) {
@@ -216,7 +213,7 @@ private fun Informazioni(m: Modello) {
     fun apri(i: Intent) { try { contesto.startActivity(i) } catch (_: Exception) {} }
     fun pagina(u: String) = apri(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
     val app = Uri.parse("package:${BuildConfig.APPLICATION_ID}")
-    Aggiorna()
+    Aggiorna(m.aggiornatore)
     Riquadro {
         Azione(R.string.guida) { m.guida = true }
         Azione(R.string.versione, "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})") { pagina("$CODICE/releases") }
@@ -234,33 +231,13 @@ private fun Informazioni(m: Modello) {
 
 /** Un tocco cerca, il secondo scarica e installa. */
 @Composable
-private fun Aggiorna() {
-    val contesto = LocalContext.current
-    val ambito = rememberCoroutineScope()
-    var stato by remember { mutableStateOf<String?>(null) }
-    var nuova by remember { mutableStateOf<Nuova?>(null) }
-    var occupato by remember { mutableStateOf(false) }
-    val cerco = stringResource(R.string.cerco)
-    val aggiornata = stringResource(R.string.aggiornata)
-    val errore = stringResource(R.string.senza_rete)
-    fun lancia(cosa: suspend () -> Unit) {
-        if (occupato) return
-        occupato = true
-        ambito.launch {
-            try { cosa() } catch (e: CancellationException) { throw e } catch (_: Exception) { stato = errore } finally { occupato = false }
-        }
-    }
+private fun Aggiorna(a: Aggiornatore) {
+    val n = a.nuova
+    val avanza = a.avanza
+    val esito = a.esito?.let { stringResource(if (it == Aggiornatore.Esito.ERRORE) R.string.senza_rete else R.string.aggiornata) }
     Riquadro {
-        val n = nuova
-        if (n == null) Azione(R.string.cerca_aggiornamenti, stato.orEmpty(), attiva = !occupato) {
-            lancia { stato = cerco; nuova = Aggiornamento.cerca(); stato = if (nuova == null) aggiornata else null }
-        } else Azione(R.string.installa, stato ?: "${n.versione} (${n.build})", attiva = !occupato) {
-            lancia {
-                val f = Aggiornamento.scarica(contesto, n) { stato = "${(it * 100).toInt()}%" }
-                stato = null
-                Aggiornamento.installa(contesto, f)
-            }
-        }
+        if (n == null) Azione(R.string.cerca_aggiornamenti, if (a.cerca) stringResource(R.string.cerco) else esito.orEmpty(), attiva = !a.cerca) { a.controlla() }
+        else Azione(R.string.installa, if (avanza != null) "${(avanza * 100).toInt()}%" else esito ?: "${n.versione} (${n.build})", attiva = avanza == null) { a.aggiorna() }
     }
 }
 

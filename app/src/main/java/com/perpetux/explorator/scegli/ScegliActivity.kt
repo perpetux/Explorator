@@ -5,7 +5,10 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.activity.viewModels
+import androidx.compose.foundation.Indication
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -31,11 +34,13 @@ import com.perpetux.explorator.R
 import com.perpetux.explorator.fotocamera
 import com.perpetux.explorator.leggibile
 import com.perpetux.explorator.nucleo.Voce
+import com.perpetux.explorator.ui.GrigliaElenco
 import com.perpetux.explorator.ui.GrigliaVoci
 import com.perpetux.explorator.ui.Icone
 import com.perpetux.explorator.ui.LocalAnteprime
 import com.perpetux.explorator.ui.LocalColori
 import com.perpetux.explorator.ui.Tasto
+import com.perpetux.explorator.ui.TastoVivo
 import com.perpetux.explorator.ui.Tessere
 import com.perpetux.explorator.ui.Titoli
 import com.perpetux.explorator.ui.VistaVoce
@@ -86,9 +91,9 @@ private fun Schermo(s: Scegli, permesso: Boolean, chiediFile: () -> Unit, chiudi
                     Modifier.align(Alignment.Center), color = c.secondario,
                 )
                 val nomi = s.nomiFotocamera || !fotocamera(cartella) || !s.anteprime
-                GrigliaVoci(s.voci, s.griglia, s.misura, s.scorrimento(cartella), 12.dp) { v ->
+                GrigliaVoci(s.voci, s.griglia, s.misura, s.scorrimento(cartella), 12.dp) { v, tocco ->
                     val scelto = v.percorso in s.scelti
-                    VistaVoce(v, s.griglia, scelto, nomi, false, Modifier.tocco(s, v, scelto, consegna)) { descrizione(v, s.nascosti, it) }
+                    VistaVoce(v, s.griglia, scelto, nomi, false, Modifier.tocco(s, v, scelto, tocco, LocalIndication.current, consegna)) { descrizione(v, s.nascosti, it) }
                 }
             }
         }
@@ -103,10 +108,10 @@ private fun Schermo(s: Scegli, permesso: Boolean, chiediFile: () -> Unit, chiudi
 }
 
 /** Un file solo: toccarlo basta. Se l'altra app ne accetta di più, si segnano e si conferma. */
-private fun Modifier.tocco(s: Scegli, v: Voce, scelto: Boolean, consegna: (List<String>) -> Unit) = when {
-    v.cartella -> clickable(role = Role.Button) { s.apri(v.percorso) }
-    s.piu -> toggleable(scelto, role = Role.Checkbox) { s.tocca(v) }
-    else -> clickable(role = Role.Button) { s.consegna(listOf(v.percorso), consegna) }
+private fun Modifier.tocco(s: Scegli, v: Voce, scelto: Boolean, tocco: MutableInteractionSource, segno: Indication, consegna: (List<String>) -> Unit) = when {
+    v.cartella -> clickable(tocco, segno, role = Role.Button) { s.apri(v.percorso) }
+    s.piu -> toggleable(scelto, tocco, segno, role = Role.Checkbox) { s.tocca(v) }
+    else -> clickable(tocco, segno, role = Role.Button) { s.consegna(listOf(v.percorso), consegna) }
 }
 
 @Composable
@@ -120,7 +125,7 @@ private fun Testata(s: Scegli, cartella: String?, chiudi: () -> Unit) {
             val volume = s.luoghi.firstOrNull { it.volume && it.percorso == cartella }
             Text(
                 if (cartella == null) titolo else volume?.nome ?: File(cartella).name, color = c.testo, fontFamily = Titoli,
-                fontWeight = FontWeight(680), fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight(750), fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (cartella != null) Text(
                 if (volume != null) titolo else s.luoghi.leggibile(File(cartella).parent.orEmpty()),
@@ -128,9 +133,7 @@ private fun Testata(s: Scegli, cartella: String?, chiudi: () -> Unit) {
             )
         }
         // Il tasto mostra la vista a cui si passa.
-        if (cartella != null) Tasto(
-            if (s.griglia) Icone.elenco else Icone.griglia, stringResource(if (s.griglia) R.string.elenco else R.string.griglia),
-        ) { s.cambiaVista() }
+        if (cartella != null) TastoVivo(GrigliaElenco, s.griglia, stringResource(if (s.griglia) R.string.elenco else R.string.griglia)) { s.cambiaVista() }
     }
 }
 

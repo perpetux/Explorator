@@ -31,6 +31,7 @@ class MainActivity : AttivitaFile() {
     override fun onStart() {
         super.onStart()
         (application as App).telegram.telegram.inPrimoPiano()
+        m.aggiornatore.apertura()
     }
 
     override fun onStop() {

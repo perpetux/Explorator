@@ -16,31 +16,32 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import com.perpetux.explorator.R
 
-/** Tavolozza Albicocca. [segno] è l'accento per icone e testi, abbastanza scuro da leggersi sul chiaro. */
+/** Stile Carta con accento albicocca. [ambra] solo per scelto, fatto e avanzamento. [segno] è l'accento per icone e testi, abbastanza scuro da leggersi sul chiaro. */
 data class Colori(
     val sfondo: Color, val testo: Color, val secondario: Color, val superficie: Color, val barra: Color,
-    val traccia: Color, val accento: Color, val suAccento: Color, val segno: Color,
+    val traccia: Color, val accento: Color, val suAccento: Color, val segno: Color, val linea: Color,
+    val ambra: Color = Color(0xFFF5A800), val suAmbra: Color = Color(0xFF1F1C18),
 )
 
 val Chiaro = Colori(
-    Color(0xFFFBF6F4), Color(0xFF2A1F2D), Color(0xFF6D5C69), Color(0xFFF1E7E6), Color(0xFFE8D9DC),
-    Color(0xFFD8C5CA), Color(0xFFFFAB7A), Color(0xFF3A1800), Color(0xFFA8431A),
+    Color(0xFFF7F3EC), Color(0xFF1F1C18), Color(0xFF6A6257), Color(0xFFFFFCF6), Color(0xFFEBE4D7),
+    Color(0xFFD5CBB8), Color(0xFFFFAB7A), Color(0xFF3A1800), Color(0xFFA8431A), Color(0xFFE2DACB),
 )
 val Scuro = Colori(
-    Color(0xFF1C1620), Color(0xFFF3EBEE), Color(0xFFB5A6B3), Color(0xFF2A222F), Color(0xFF3A2F40),
-    Color(0xFF4B3E51), Color(0xFFFFB488), Color(0xFF3A1800), Color(0xFFFFB488),
+    Color(0xFF181512), Color(0xFFF7F3EC), Color(0xFFB0A696), Color(0xFF24201B), Color(0xFF322C25),
+    Color(0xFF4A4238), Color(0xFFFFB488), Color(0xFF3A1800), Color(0xFFFFB488), Color(0xFF39322A),
 )
 
 val LocalColori = staticCompositionLocalOf { Chiaro }
 
 @OptIn(ExperimentalTextApi::class)
-private fun archivo(peso: Int, larghezza: Float = 100f) = Font(
+private fun archivo(peso: Int) = Font(
     R.font.archivo, FontWeight(peso),
-    variationSettings = FontVariation.Settings(FontVariation.weight(peso), FontVariation.width(larghezza)),
+    variationSettings = FontVariation.Settings(FontVariation.weight(peso), FontVariation.width(100f)),
 )
 
 private val Archivo = FontFamily(archivo(400), archivo(500), archivo(600))
-val Titoli = FontFamily(archivo(680, 88f))
+val Titoli = FontFamily(archivo(750))
 
 @Composable
 fun TemaExplorator(scuro: Boolean, contenuto: @Composable () -> Unit) {

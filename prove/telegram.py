@@ -12,14 +12,6 @@ def scrivi(testo):
     sh('input keyevent 123; ' + 'input keyevent 67; ' * 14 + f"input text '{testo}'")
 
 
-def alle_fonti():
-    """Indietro finché non si vedono le chat tra le fonti."""
-    for _ in range(8):
-        if any('All chats' in (x, d) for x, d, _ in nodi()):
-            return
-        tocca('Back')
-
-
 def vista(nome, *testi):
     for t in testi:
         trova(t)
@@ -97,7 +89,7 @@ controlla('copia sul telefono', f"stat -c %s '{R}/Numero 003.cbz'", '200000', at
 controlla('nessun file parziale', f'ls -A {R}', 'Numero 003.cbz')
 
 # Le foto si vedono in griglia, gli argomenti di un gruppo sono cartelle
-alle_fonti()
+alle_fonti('All chats')
 tocca('All chats')
 tocca('Fotografie')
 trova('40 items')
@@ -112,7 +104,7 @@ vista('file di un argomento', 'Numero 001.cbz', 'Numero 004.cbz')
 foto('55-argomento')
 
 # Un canale che vieta di salvare: si dice, e non resta niente
-alle_fonti()
+alle_fonti('All chats')
 tocca('All chats')
 tocca('Riservato')
 lungo('Numero 003.cbz')
@@ -131,7 +123,7 @@ controlla('niente di scritto', f'ls -A {R}/vietati', '')
 # Riaperta, l'app è ancora collegata; poi si esce e Telegram torna da collegare
 sh(f'am force-stop {PKG}; {APRI}')
 time.sleep(3)
-alle_fonti()
+alle_fonti('All chats')
 vista('ancora collegato', 'All chats')
 tocca('Settings')
 tocca('Telegram')

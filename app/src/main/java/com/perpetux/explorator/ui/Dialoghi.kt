@@ -1,9 +1,15 @@
 package com.perpetux.explorator.ui
 
 import android.content.ClipboardManager
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -17,8 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
@@ -37,6 +41,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -57,6 +63,7 @@ import com.perpetux.explorator.R
 import com.perpetux.explorator.nucleo.Azione
 import com.perpetux.explorator.nucleo.Conflitto
 import java.io.File
+import kotlinx.coroutines.launch
 
 @Composable
 fun Scelta(titolo: String, chiudi: () -> Unit, vararg scelte: Pair<Int, () -> Unit>) = AlertDialog(
@@ -76,9 +83,9 @@ fun Dialoghi(m: Modello) {
     m.rilascio?.let { (t, dove) ->
         val nome = m.luoghi.firstOrNull { it.percorso == dove }?.nome ?: m.nome(dove)
         Scelta(
-            m.plurale(R.plurals.elementi, t.percorsi.size) + " → " + nome, { m.rilascio = null },
-            R.string.copia to { m.chiedi(Azione.COPIA, t.percorsi, dove) },
-            R.string.sposta to { m.chiedi(Azione.SPOSTA, t.percorsi, dove) },
+            m.plurale(R.plurals.elementi, t.percorsi.size) + " → " + nome, { m.rispondi(null) },
+            R.string.copia to { m.rispondi(Azione.COPIA) },
+            R.string.sposta to { m.rispondi(Azione.SPOSTA) },
         )
     }
     m.conflitto?.let {
@@ -99,14 +106,15 @@ fun ChiediNome(titolo: Int, conferma: Int, iniziale: String, chiudi: () -> Unit,
     val fuoco = remember { FocusRequester() }
     val nome = testo.text.trim()
     val valido = nome.isNotEmpty() && '/' !in nome && nome != "." && nome != ".."
-    fun ok() { if (valido) { chiudi(); if (nome != iniziale.trim()) fatto(nome) } }
+    var volte by remember { mutableIntStateOf(0) }
+    fun ok() { if (valido) { chiudi(); if (nome != iniziale.trim()) fatto(nome) } else volte++ }
     LaunchedEffect(Unit) { fuoco.requestFocus() }
     AlertDialog(
         onDismissRequest = chiudi,
         title = { Text(stringResource(titolo)) },
         text = {
             OutlinedTextField(
-                testo, { testo = it }, Modifier.fillMaxWidth().focusRequester(fuoco), singleLine = true,
+                testo, { testo = it }, Modifier.fillMaxWidth().trema(volte).focusRequester(fuoco), singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { ok() },
             )
         },
@@ -124,13 +132,14 @@ private fun ChiediLink(chiudi: () -> Unit, fatto: (String) -> Unit) {
         mutableStateOf(a?.let(::linkNel).orEmpty())
     }
     val buono = linkNel(testo)
-    fun ok() { buono?.let { chiudi(); fatto(it) } }
+    var volte by remember { mutableIntStateOf(0) }
+    fun ok() { if (buono == null) volte++ else { chiudi(); fatto(buono) } }
     AlertDialog(
         onDismissRequest = chiudi,
         title = { Text(stringResource(R.string.scarica_link)) },
         text = {
             OutlinedTextField(
-                testo, { testo = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("https://") },
+                testo, { testo = it }, Modifier.fillMaxWidth().trema(volte), singleLine = true, placeholder = { Text("https://") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go), keyboardActions = KeyboardActions { ok() },
             )
         },
@@ -153,7 +162,7 @@ fun Fila(contenuto: @Composable RowScope.() -> Unit) = Row(
 )
 
 @Composable
-fun RowScope.Opzione(nome: String, scelta: Boolean, icona: ImageVector? = null, ruolo: Role = Role.RadioButton, azione: () -> Unit) {
+fun RowScope.Opzione(nome: String, scelta: Boolean, icona: ImageVector? = null, ruolo: Role = Role.RadioButton, gira: Float = 0f, azione: () -> Unit) {
     val c = LocalColori.current
     val colore = if (scelta) c.suAccento else c.testo
     Row(
@@ -161,7 +170,7 @@ fun RowScope.Opzione(nome: String, scelta: Boolean, icona: ImageVector? = null, 
             .selectable(scelta, role = ruolo, onClick = azione),
         Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {
-        if (icona != null) Icon(icona, null, Modifier.size(17.dp), tint = colore)
+        if (icona != null) Icon(icona, null, Modifier.size(17.dp).graphicsLayer { rotationZ = gira }, tint = colore)
         Text(nome, color = colore, fontSize = 13.5.sp, maxLines = 1)
     }
 }
@@ -181,8 +190,9 @@ val ordini = listOf(
 
 /** Scegliere di nuovo lo stesso ordine lo inverte. */
 @Composable
-fun FilaOrdine(ordine: Ordine, inverso: Boolean, scegli: (Ordine) -> Unit) = Fila {
-    for ((o, nome) in ordini) Opzione(stringResource(nome), ordine == o, if (ordine != o) null else if (inverso) Icone.su else Icone.giu, Role.Button) { scegli(o) }
+fun FilaOrdine(ordine: Ordine, inverso: Boolean, scegli: (Ordine) -> Unit) {
+    val gira by animateFloatAsState(if (inverso) 180f else 0f, tween(260, easing = Posa))
+    Fila { for ((o, nome) in ordini) Opzione(stringResource(nome), ordine == o, if (ordine == o) Icone.giu else null, Role.Button, gira) { scegli(o) } }
 }
 
 @Composable
@@ -193,13 +203,32 @@ fun Interruttore(nome: Int, acceso: Boolean, cambia: () -> Unit) {
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         Text(stringResource(nome), Modifier.weight(1f), color = c.testo, fontSize = 16.sp)
-        Switch(
-            acceso, null,
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = c.accento, checkedThumbColor = c.suAccento,
-                uncheckedTrackColor = c.barra, uncheckedThumbColor = c.secondario, uncheckedBorderColor = c.secondario,
-            ),
-        )
+        Levetta(acceso)
+    }
+}
+
+/** Aggiungere un preferito pianta la puntina, toglierlo la stacca; poi il foglio si chiude. */
+@Composable
+private fun Fissa(gia: Boolean, fatto: () -> Unit) {
+    val c = LocalColori.current
+    val su = remember { Animatable(if (gia) 0f else 1f) }
+    val vita = rememberCoroutineScope()
+    var va by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button) {
+            if (!va) vita.launch {
+                va = true
+                su.animateTo(if (gia) 1f else 0f, if (gia) tween(180, easing = Posa) else spring(.45f, Spring.StiffnessMedium, .02f))
+                fatto()
+            }
+        }.heightIn(min = 52.dp).padding(horizontal = 20.dp),
+        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(22.dp).graphicsLayer { translationY = -4.dp.toPx() * su.value; rotationZ = 28 * su.value; transformOrigin = TransformOrigin(.5f, .86f) }) {
+            Icon(Icone.puntinaPiena, null, Modifier.size(22.dp).graphicsLayer { alpha = (1 - su.value).coerceIn(0f, 1f) }, tint = c.ambra)
+            Icon(Icone.puntina, null, Modifier.size(22.dp), tint = c.segno)
+        }
+        Text(stringResource(if (gia) R.string.togli_preferito else R.string.aggiungi_preferito), color = c.testo, fontSize = 16.sp)
     }
 }
 
@@ -223,9 +252,7 @@ fun MenuPannello(m: Modello, p: Pannello, vista: Boolean) {
             p.cartella?.let { x ->
                 val gia = x in m.preferiti
                 // Le fonti fisse ci sono sempre: aggiungerle ai preferiti non avrebbe effetto.
-                if (gia || m.luoghi.none { it.percorso == x }) Comandi(if (gia) R.string.togli_preferito else R.string.aggiungi_preferito, Icone.stella) {
-                    aperto = false; m.cambiaPreferito(x)
-                }
+                if (gia || m.luoghi.none { it.percorso == x }) Fissa(gia) { aperto = false; m.cambiaPreferito(x) }
             }
             if (vista) {
                 Titolo(R.string.vista)
@@ -249,7 +276,10 @@ fun BarraAzioni(m: Modello, p: Pannello, due: Boolean) {
     val contesto = LocalContext.current
     var rinomina by remember { mutableStateOf<String?>(null) }
     var elimina by remember { mutableStateOf<List<String>?>(null) }
-    val scelti = p.selezione.toList()
+    // Finché la barra scende si vedono ancora i comandi di prima.
+    val ultima = remember { arrayOf(p.selezione) }
+    if (p.selezione.isNotEmpty()) ultima[0] = p.selezione
+    val scelti = ultima[0].toList()
     val altra = m.pannelli[1 - p.numero].cartella?.takeIf { due && it != p.cartella && !m.fonteDi(it).solaLettura }
     val ferma = p.cartella?.let { m.fonteDi(it).solaLettura } == true
     // Con l'altro pannello aperto si va dritti lì; altrimenti si sceglie dove incollare.
@@ -260,15 +290,16 @@ fun BarraAzioni(m: Modello, p: Pannello, due: Boolean) {
         Comando(Icone.copia, stringResource(R.string.copia)) { porta(Azione.COPIA) }
         if (!ferma) Comando(Icone.sposta, stringResource(R.string.sposta)) { porta(Azione.SPOSTA) }
         if (!ferma && scelti.size == 1) Comando(Icone.matita, stringResource(R.string.rinomina)) { rinomina = scelti[0] }
-        if (p.voci.none { it.cartella && it.percorso in p.selezione }) {
+        if (p.voci.none { it.cartella && it.percorso in ultima[0] }) {
             Comando(Icone.condividi, stringResource(R.string.condividi)) { m.condividi(contesto, scelti) }
         }
-        if (!ferma) Comando(Icone.cest, stringResource(R.string.elimina)) { if (m.usaCestino) m.elimina(scelti) else elimina = scelti }
+        if (!ferma && m.usaCestino) ComandoCestino(stringResource(R.string.elimina)) { m.elimina(scelti) }
+        else if (!ferma) Comando(Icone.cest, stringResource(R.string.elimina)) { elimina = scelti }
     }
     rinomina?.let { r ->
         ChiediNome(R.string.rinomina, R.string.rinomina, File(r).name, { rinomina = null }) { m.rinomina(r, it) }
     }
     elimina?.let { e ->
-        Scelta(m.plurale(R.plurals.elimina_n, e.size), { elimina = null }, R.string.elimina to { m.elimina(e) })
+        SceltaElimina(m.plurale(R.plurals.elimina_n, e.size), { elimina = null }) { m.elimina(e) }
     }
 }

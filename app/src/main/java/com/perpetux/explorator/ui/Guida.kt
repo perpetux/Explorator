@@ -93,7 +93,7 @@ private fun Testi(p: Pagina, mod: Modifier) = Column(mod.verticalScroll(remember
     val c = LocalColori.current
     Text(
         stringResource(p.titolo), Modifier.semantics { heading() }, color = c.testo,
-        fontFamily = Titoli, fontWeight = FontWeight(680), fontSize = 30.sp, lineHeight = 34.sp,
+        fontFamily = Titoli, fontWeight = FontWeight(750), fontSize = 30.sp, lineHeight = 34.sp,
     )
     Spacer(Modifier.height(10.dp))
     Text(stringResource(p.testo), color = c.secondario, fontSize = 17.sp, lineHeight = 24.sp)
@@ -121,12 +121,12 @@ private fun fase(t: Float, da: Float, a: Float) = FastOutSlowInEasing.transform(
 private fun Tessera(x: Dp, y: Dp, lato: Dp, icona: ImageVector, mod: Modifier = Modifier, scelta: Float = 0f, fondo: Color = LocalColori.current.superficie, misura: Float = 1f) {
     val c = LocalColori.current
     Box(
-        mod.offset(x, y).size(lato).scale(misura).background(fondo, RoundedCornerShape(13.dp)).border(3.dp, c.accento.copy(alpha = scelta), RoundedCornerShape(13.dp)),
+        mod.offset(x, y).size(lato).scale(misura).background(fondo, RoundedCornerShape(13.dp)).border(3.dp, c.ambra.copy(alpha = scelta), RoundedCornerShape(13.dp)),
         Alignment.Center,
     ) {
         Icon(icona, null, Modifier.size(lato * .38f), tint = c.segno)
-        if (scelta > 0) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).scale(scelta).background(c.accento, CircleShape), Alignment.Center) {
-            Icon(Icone.spunta, null, Modifier.size(14.dp), tint = c.suAccento)
+        if (scelta > 0) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).scale(scelta).background(c.ambra, CircleShape), Alignment.Center) {
+            Icon(Icone.spunta, null, Modifier.size(14.dp), tint = c.suAmbra)
         }
     }
 }

@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -19,6 +20,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import com.perpetux.explorator.ui.GiornoNotte
 import com.perpetux.explorator.ui.TemaExplorator
 
 /** Schermata che ha bisogno dell'accesso ai file: lo controlla ogni volta che torna in primo piano. */
@@ -26,6 +29,7 @@ abstract class AttivitaFile : ComponentActivity() {
     protected var permesso by mutableStateOf(false)
         private set
     private var controllato = false
+    private var tocco = Offset.Zero
     private val chiedi = registerForActivityResult(ActivityResultContracts.RequestPermission()) { si ->
         // Rifiutato per sempre: Android non lo chiede più, restano le impostazioni.
         if (!si && !shouldShowRequestPermissionRationale(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
@@ -62,16 +66,24 @@ abstract class AttivitaFile : ComponentActivity() {
         }
     }
 
+    /** Il cambio di tema parte da qui. */
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        tocco = Offset(e.x, e.y)
+        return super.dispatchTouchEvent(e)
+    }
+
     protected fun mostra(tema: () -> Tema, contenuto: @Composable () -> Unit) = setContent {
         val scuro = when (tema()) {
             Tema.SISTEMA -> isSystemInDarkTheme()
             Tema.CHIARO -> false
             Tema.SCURO -> true
         }
-        LaunchedEffect(scuro) {
-            val s = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { scuro }
-            enableEdgeToEdge(s, s)
+        GiornoNotte(scuro, { tocco }) { ora ->
+            LaunchedEffect(ora) {
+                val s = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { ora }
+                enableEdgeToEdge(s, s)
+            }
+            TemaExplorator(ora, contenuto)
         }
-        TemaExplorator(scuro, contenuto)
     }
 }
