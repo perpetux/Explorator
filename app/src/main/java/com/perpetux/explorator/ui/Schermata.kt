@@ -352,7 +352,7 @@ fun RowScope.Comando(icona: ImageVector, nome: String, azione: () -> Unit) {
     val c = LocalColori.current
     val tocco = remember { MutableInteractionSource() }
     Column(
-        Modifier.weight(1f).heightIn(min = 62.dp).cede(tocco, PICCOLA).clickable(tocco, LocalIndication.current, role = Role.Button, onClick = azione).padding(vertical = 8.dp),
+        Modifier.weight(1f).heightIn(min = 62.dp).cede(tocco, PICCOLA).clickable(tocco, null, role = Role.Button, onClick = azione).padding(vertical = 8.dp),
         Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
         Icon(icona, null, Modifier.size(22.dp), tint = c.testo)

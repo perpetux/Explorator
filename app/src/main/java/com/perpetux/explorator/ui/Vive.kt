@@ -10,7 +10,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -193,7 +192,7 @@ fun RowScope.ComandoCestino(nome: String, azione: () -> Unit) {
     val vita = rememberCoroutineScope()
     val cade = remember { Animatable(0f) }
     Column(
-        Modifier.weight(1f).heightIn(min = 62.dp).cede(tocco, PICCOLA).clickable(tocco, LocalIndication.current, role = Role.Button) {
+        Modifier.weight(1f).heightIn(min = 62.dp).cede(tocco, PICCOLA).clickable(tocco, null, role = Role.Button) {
             if (!cade.isRunning) vita.launch {
                 cade.animateTo(1f, tween(300, easing = LinearEasing))
                 azione()

@@ -322,7 +322,7 @@ private fun Linguetta(m: Modello, p: Pannello, mod: Modifier) {
                 scaleY = scaleX
             }.cede(tocco, MEDIA).heightIn(min = 54.dp).clip(CircleShape)
                 // Non Role.Tab: a una scheda già scelta il lettore di schermo toglie il tocco, che qui cambia la fonte.
-                .selectable(aperta, tocco, LocalIndication.current, role = Role.Button) { if (!aperta) m.attivo = p.numero else if (cartella != null) m.scegliFonte = p }
+                .selectable(aperta, tocco, null, role = Role.Button) { if (!aperta) m.attivo = p.numero else if (cartella != null) m.scegliFonte = p }
                 .padding(horizontal = 12.dp),
             Arrangement.Center, Alignment.CenterVertically,
         ) {
