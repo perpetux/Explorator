@@ -155,12 +155,10 @@ try:
     with open(f'{sito}/lungo.xml', 'w') as f:
         f.write('<?xml version="1.0"?><rss version="2.0"><channel><title>Lungo</title>' + ''.join(
             f'<item><title>Parte {n}</title><enclosure url="http://10.0.2.2:8124/{n}.mp4" type="video/mp4"/></item>' for n in (1, 2, 3)) + '</channel></rss>')
-    pesi = {}
     for n in (1, 2, 3):
         # Video veri, allungati con un blocco «free» per durare qualche secondo.
         d = open(f'{sito}/{min(n, 2)}.mp4', 'rb').read()
         d += (12_000_000).to_bytes(4, 'big') + b'free' + os.urandom(12_000_000 - 8)
-        pesi[n] = len(d)
         open(f'{sito}/lento{n}.mp4', 'wb').write(d)
     lento = server_lento(sito)
     condividi('http://10.0.2.2:8123/lungo.xml')
@@ -171,7 +169,7 @@ try:
         controlla('primo arrivato', f'ls {R}/Lungo', '1 Parte 1.mp4', attesa=120)
         # Il secondo è a metà.
         fine_ = time.time() + 60
-        while lento.mandati.get(2, 0) < 4_000_000 and time.time() < fine_:
+        while lento.mandati.get(2, 0) < 8_000_000 and time.time() < fine_:
             time.sleep(0.2)
         sh(f'am force-stop {PKG}')
         time.sleep(3)
@@ -183,7 +181,8 @@ try:
         foto('77-ripreso')
         controlla('elenco ripreso dopo la chiusura', f'ls {R}/Lungo', '1 Parte 1.mp4\n2 Parte 2.mp4\n3 Parte 3.mp4', attesa=180)
         print('Mandati dopo:', lento.mandati, flush=True)
-        esiti.append(1 not in lento.mandati and lento.mandati.get(2, 0) < pesi[2] - 2_000_000)
+        # Il terzo è arrivato per intero: dice quanto costa un file intero, comprese le letture per riconoscerlo.
+        esiti.append(1 not in lento.mandati and lento.mandati.get(2, 0) < lento.mandati.get(3, 0) - 4_000_000)
         print('OK ' if esiti[-1] else 'NO ', 'ripreso da dove era', flush=True)
         for n in (1, 2, 3):
             esiti.append(sh(f'md5sum "{R}/Lungo/{n} Parte {n}.mp4"').split()[0] == hashlib.md5(open(f'{sito}/lento{n}.mp4', 'rb').read()).hexdigest())
