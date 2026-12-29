@@ -267,7 +267,7 @@ a = trova('due.txt')
 sh(f'input draganddrop {a[0]} {a[1]} {a[0] + 200} {a[1] + int(150 * DP)} 1200')
 time.sleep(1)
 # Si lascia sopra la linguetta senza toccarla: deve bastare
-sh(f'input draganddrop {a[0]} {a[1]} {b[0]} {b[1] - int(55 * DP)} 1800')
+sh(f'input draganddrop {a[0]} {a[1]} {b[0]} {b[1] - int(45 * DP)} 1800')
 tocca('Copy')
 controlla('la linguetta attira', 'ls /sdcard/DCIM/Camera | grep -c txt', '2')
 film.wait()
