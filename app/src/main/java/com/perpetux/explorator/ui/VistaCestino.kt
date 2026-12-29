@@ -22,7 +22,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.perpetux.explorator.Modello
-import androidx.compose.runtime.collectAsState
 import com.perpetux.explorator.R
 import com.perpetux.explorator.locale.Cestinato
 import com.perpetux.explorator.nucleo.Voce
@@ -80,8 +79,7 @@ fun VistaCestino(m: Modello) {
                     }
                 }
             }
-            val lavori by m.coda.lavori.collectAsState()
-            if (lavori.isNotEmpty()) Trasferimento(m, lavori.size)
+            Trasferimento(m)
             if (m.cestinati.isNotEmpty()) Barra {
                 if (scelti.isEmpty()) Comando(Icone.cest, stringResource(R.string.svuota)) { elimina = m.cestinati.map { it.id } } else {
                     Comando(Icone.ripristina, stringResource(R.string.recupera)) { m.ripristina(scelti.toList()) }
@@ -90,7 +88,7 @@ fun VistaCestino(m: Modello) {
             }
         }
     }
-    elimina?.let { e -> Scelta(m.plurale(R.plurals.elimina_n, e.size), { elimina = null }, R.string.elimina to { m.eliminaPerSempre(e) }) }
+    elimina?.let { e -> SceltaElimina(m.plurale(R.plurals.elimina_n, e.size), { elimina = null }) { m.eliminaPerSempre(e) } }
 }
 
 private fun voce(x: Cestinato) = Voce(x.file.path, x.file.name, x.file.isDirectory, x.file.length(), x.file.lastModified())

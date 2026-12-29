@@ -8,7 +8,12 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,6 +31,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,6 +49,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -50,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -68,10 +76,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.perpetux.explorator.Lavoro
 import com.perpetux.explorator.Modello
 import com.perpetux.explorator.Pannello
 import com.perpetux.explorator.R
 import com.perpetux.explorator.nucleo.frazione
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -106,13 +116,22 @@ fun Modifier.destinazione(m: Modello, chiave: Any, cartella: String?): Modifier 
 }
 
 @Composable
-fun Tasto(icona: ImageVector, nome: String, m: Modifier = Modifier, azione: () -> Unit) {
+fun Tasto(icona: ImageVector, nome: String, m: Modifier = Modifier, azione: () -> Unit) =
+    TastoCon(nome, m, azione) { Icon(icona, null, Modifier.size(22.dp), tint = LocalColori.current.testo) }
+
+/** Un tasto la cui icona si trasforma. */
+@Composable
+fun TastoVivo(coppia: Coppia, seconda: Boolean, nome: String, azione: () -> Unit) =
+    TastoCon(nome, Modifier, azione) { IconaViva(coppia, seconda, 22.dp, LocalColori.current.testo) }
+
+@Composable
+private fun TastoCon(nome: String, m: Modifier, azione: () -> Unit, icona: @Composable () -> Unit) {
     val tocco = remember { MutableInteractionSource() }
     Box(
         m.size(48.dp).cede(tocco, PICCOLA).clip(RoundedCornerShape(14.dp)).clickable(tocco, LocalIndication.current, role = Role.Button, onClick = azione)
             .semantics { contentDescription = nome },
         Alignment.Center,
-    ) { Icon(icona, null, Modifier.size(22.dp), tint = LocalColori.current.testo) }
+    ) { icona() }
 }
 
 @Composable
@@ -166,7 +185,7 @@ fun Schermata(m: Modello, chiediNotifiche: () -> Unit) = CompositionLocalProvide
             ) {
                 if (!m.cestino && !m.impostazioni) SnackbarHost(avvisi)
                 AvvisoAggiornamento(m.aggiornatore)
-                if (lavori.isNotEmpty()) Trasferimento(m, lavori.size)
+                Trasferimento(m)
                 val p = m.pannelli[m.attivo]
                 AnimatedContent(
                     scelta, contentAlignment = Alignment.BottomCenter,
@@ -252,12 +271,32 @@ fun Barra(mod: Modifier = Modifier, contenuto: @Composable RowScope.() -> Unit) 
     }
 }
 
+/** Il lavoro in corso. Uno abbastanza lungo da essere stato visto finisce con la spunta. */
 @Composable
-fun Trasferimento(m: Modello, quanti: Int) {
+fun Trasferimento(m: Modello) {
+    val lavori by m.coda.lavori.collectAsState()
+    val primo = lavori.firstOrNull()
+    var ultimo by remember { mutableStateOf<Lavoro?>(null) }
+    LaunchedEffect(primo) {
+        if (primo != null) {
+            delay(400)
+            ultimo = primo
+        } else if (ultimo != null) {
+            if (ultimo?.riuscito == true) delay(650)
+            ultimo = null
+        }
+    }
+    val l = primo ?: ultimo?.takeIf { it.riuscito } ?: return
+    key(l) { SchedaLavoro(m, l, lavori.size, primo == null) }
+}
+
+@Composable
+private fun SchedaLavoro(m: Modello, l: Lavoro, quanti: Int, finito: Boolean) {
     val c = LocalColori.current
-    val l = m.coda.lavori.collectAsState().value.firstOrNull() ?: return
     val a by l.avanzamento.collectAsState()
     val pausa by m.coda.pausa.collectAsState()
+    // Gli aggiornamenti arrivano dieci volte al secondo: in mezzo la barra scorre.
+    val f by animateFloatAsState(if (finito) 1f else a.frazione(), tween(if (finito) 160 else 220, easing = LinearEasing))
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp).shadow(8.dp, RoundedCornerShape(16.dp))
             .background(c.superficie).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -270,17 +309,26 @@ fun Trasferimento(m: Modello, quanti: Int) {
                     fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
                 )
                 Text(
-                    "${(a.frazione() * 100).toInt()}%" + if (quanti > 1) " · " + m.plurale(R.plurals.in_attesa, quanti - 1) else "",
+                    "${((if (finito) 1f else a.frazione()) * 100).toInt()}%" + if (quanti > 1) " · " + m.plurale(R.plurals.in_attesa, quanti - 1) else "",
                     Modifier.padding(start = 12.dp), color = c.secondario, fontSize = 13.sp,
                 )
             }
-            Progresso(a.frazione(), Modifier.padding(top = 7.dp))
+            Progresso(f, Modifier.padding(top = 7.dp))
         }
         Spacer(Modifier.width(6.dp))
-        Tasto(if (pausa) Icone.riprendi else Icone.pausa, stringResource(if (pausa) R.string.riprendi else R.string.pausa)) {
-            m.coda.pausa.value = !pausa
+        if (finito) {
+            val arriva = remember { Animatable(0f) }
+            LaunchedEffect(Unit) { arriva.animateTo(1f, spring(.5f, Spring.StiffnessMedium)) }
+            Box(Modifier.size(96.dp, 48.dp).padding(end = 11.dp), Alignment.CenterEnd) {
+                Icon(
+                    Icone.spunta, null,
+                    Modifier.graphicsLayer { scaleX = arriva.value; scaleY = arriva.value }.size(26.dp).background(c.ambra, CircleShape).padding(4.dp), tint = c.suAmbra,
+                )
+            }
+        } else {
+            TastoVivo(PausaRiprendi, pausa, stringResource(if (pausa) R.string.riprendi else R.string.pausa)) { m.coda.pausa.value = !pausa }
+            Tasto(Icone.chiudi, stringResource(R.string.annulla)) { m.coda.annulla(l) }
         }
-        Tasto(Icone.chiudi, stringResource(R.string.annulla)) { m.coda.annulla(l) }
     }
 }
 

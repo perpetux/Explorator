@@ -59,7 +59,7 @@ fun FoglioFalliti(m: Modello) {
     val errori = f.esito.errori
     key(f) {
         var sicuro by remember { mutableStateOf(false) }
-        if (sicuro) Scelta(m.plurale(R.plurals.elimina_n, errori.size), { sicuro = false }, R.string.elimina to { m.eliminaFalliti(f) })
+        if (sicuro) SceltaElimina(m.plurale(R.plurals.elimina_n, errori.size), { sicuro = false }) { m.eliminaFalliti(f) }
         Foglio({ m.chiudiFalliti(f) }) {
             TitoloFoglio(m.plurale(R.plurals.falliti, errori.size))
             if (f.esito.mancano > 0) Text(
@@ -134,5 +134,5 @@ fun FoglioPreferito(m: Modello, l: Luogo, chiudi: () -> Unit) = Foglio(chiudi) {
     TitoloFoglio(l.nome)
     Comandi(R.string.sposta_su, Icone.su) { m.spostaPreferito(l.percorso, -1) }
     Comandi(R.string.sposta_giu, Icone.giu) { m.spostaPreferito(l.percorso, 1) }
-    Comandi(R.string.togli_preferito, Icone.stella) { m.cambiaPreferito(l.percorso); chiudi() }
+    Comandi(R.string.togli_preferito, Icone.puntina) { m.cambiaPreferito(l.percorso); chiudi() }
 }

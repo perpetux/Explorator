@@ -103,9 +103,11 @@ private fun Campo(
     val c = LocalColori.current
     var testo by remember { mutableStateOf(TextFieldValue(iniziale, TextRange(iniziale.length))) }
     val valido = testo.text.length > iniziale.length && !occupato
+    var volte by remember { mutableIntStateOf(0) }
+    LaunchedEffect(errore) { if (errore != null) volte++ }
     Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
-            testo, { testo = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(nome)) },
+            testo, { testo = it }, Modifier.fillMaxWidth().trema(volte), singleLine = true, label = { Text(stringResource(nome)) },
             isError = errore != null, supportingText = errore?.let { { Text(it) } },
             visualTransformation = if (tasti == KeyboardType.Password && !visibile) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(keyboardType = tasti, imeAction = ImeAction.Done),

@@ -33,6 +33,8 @@ import kotlinx.coroutines.launch
 
 class Lavoro(val id: Long, val richiesta: Richiesta) {
     val avanzamento = MutableStateFlow(Avanzamento())
+    /** Finito, non annullato e senza errori. */
+    @Volatile var riuscito = false
 }
 
 data class Finito(val richiesta: Richiesta, val esito: Esito, val annullata: Boolean = false)
@@ -114,6 +116,7 @@ class Coda(private val contesto: Context) {
                     MediaScannerConnection.scanFile(contesto, daGalleria.toTypedArray(), null, null)
                 }
                 val f = Finito(l.richiesta, esito, annullata = fatto == null)
+                l.riuscito = fatto?.errori?.isEmpty() == true
                 esiti.trySend(f)
                 if (l.richiesta.origine is FonteCondivisa || l.richiesta.origine is FonteLink) runCatching { avvisaSalvato(contesto, f) }
                 lavori.update { it - l }

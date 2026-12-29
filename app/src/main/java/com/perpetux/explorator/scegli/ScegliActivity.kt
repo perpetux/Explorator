@@ -34,11 +34,13 @@ import com.perpetux.explorator.R
 import com.perpetux.explorator.fotocamera
 import com.perpetux.explorator.leggibile
 import com.perpetux.explorator.nucleo.Voce
+import com.perpetux.explorator.ui.GrigliaElenco
 import com.perpetux.explorator.ui.GrigliaVoci
 import com.perpetux.explorator.ui.Icone
 import com.perpetux.explorator.ui.LocalAnteprime
 import com.perpetux.explorator.ui.LocalColori
 import com.perpetux.explorator.ui.Tasto
+import com.perpetux.explorator.ui.TastoVivo
 import com.perpetux.explorator.ui.Tessere
 import com.perpetux.explorator.ui.Titoli
 import com.perpetux.explorator.ui.VistaVoce
@@ -131,9 +133,7 @@ private fun Testata(s: Scegli, cartella: String?, chiudi: () -> Unit) {
             )
         }
         // Il tasto mostra la vista a cui si passa.
-        if (cartella != null) Tasto(
-            if (s.griglia) Icone.elenco else Icone.griglia, stringResource(if (s.griglia) R.string.elenco else R.string.griglia),
-        ) { s.cambiaVista() }
+        if (cartella != null) TastoVivo(GrigliaElenco, s.griglia, stringResource(if (s.griglia) R.string.elenco else R.string.griglia)) { s.cambiaVista() }
     }
 }
 

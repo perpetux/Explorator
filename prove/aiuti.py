@@ -66,9 +66,9 @@ def tocca(t, quale=0, destra=None):
     time.sleep(.8)
 
 
-def lungo(t, destra=None):
+def lungo(t, destra=None, tempo=900):
     x, y = trova(t, destra=destra)
-    sh(f'input swipe {x} {y} {x} {y} 900')
+    sh(f'input swipe {x} {y} {x} {y} {tempo}')
     time.sleep(.8)
 
 

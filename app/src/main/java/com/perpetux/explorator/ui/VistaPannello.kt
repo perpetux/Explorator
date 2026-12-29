@@ -146,7 +146,7 @@ fun VistaPannello(m: Modello, p: Pannello, due: Boolean, affiancati: Boolean, fo
                     p.voci.isEmpty() -> if (p.cerca.isNullOrBlank()) R.string.vuota else R.string.nessun_risultato
                     else -> null
                 }
-                if (p.carica) CircularProgressIndicator(Modifier.align(Alignment.Center), color = c.segno)
+                if (p.carica && diTelegram(cartella)) Sagome(p.griglia, m.misura) else if (p.carica) CircularProgressIndicator(Modifier.align(Alignment.Center), color = c.segno)
                 Box(Modifier.fillMaxSize().entrata(p, !p.carica)) {
                     if (vuoto != null) Text(stringResource(vuoto), Modifier.align(Alignment.Center), color = c.secondario)
                     if (p.voci.isNotEmpty()) Voci(m, p, cartella, fondo)
@@ -163,7 +163,7 @@ fun GrigliaVoci(voci: List<Voce>, griglia: Boolean, misura: Int, stato: LazyGrid
     // Le voci scivolano quando l'elenco cambia, non quando cambiano la vista o la larghezza: lì volerebbero tutte.
     var ferme by remember(griglia, misura, maxWidth) { mutableStateOf(true) }
     LaunchedEffect(griglia, misura, maxWidth) { delay(300); ferme = false }
-    val perFile = (maxWidth / listOf(84.dp, 112.dp, 160.dp)[misura]).toInt().coerceAtLeast(2)
+    val perFile = (maxWidth / GRANDEZZE[misura]).toInt().coerceAtLeast(2)
     val perCartella = (maxWidth / 165.dp).toInt().coerceAtLeast(1)
     val spazio = if (griglia) 6.dp else 0.dp
     LazyVerticalGrid(
@@ -494,9 +494,7 @@ private fun Testata(m: Modello, p: Pannello, cartella: String, vivo: Boolean, af
         }
         Tasto(Icone.cerca, stringResource(R.string.cerca)) { m.cercaIn(p, "") }
         // Il tasto mostra la vista a cui si passa.
-        if (!stretta) Tasto(
-            if (p.griglia) Icone.elenco else Icone.griglia, stringResource(if (p.griglia) R.string.elenco else R.string.griglia),
-        ) { m.scegliGriglia(p, !p.griglia) }
+        if (!stretta) TastoVivo(GrigliaElenco, p.griglia, stringResource(if (p.griglia) R.string.elenco else R.string.griglia)) { m.scegliGriglia(p, !p.griglia) }
         MenuPannello(m, p, stretta)
     }
 }
