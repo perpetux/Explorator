@@ -30,11 +30,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.LinearGradientShader
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -54,6 +57,8 @@ import com.perpetux.explorator.Pannello
 import com.perpetux.explorator.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.ceil
+import kotlin.math.round
 
 /** Tutte le fonti per gruppi: nel foglio e nella pagina di un pannello ancora vuoto. */
 @Composable
@@ -163,23 +168,31 @@ fun BarraPannelli(m: Modello) {
     Spacer(Modifier.fillMaxWidth().height(15.dp).then(if (m.appunti != null) Modifier.background(c.sfondo) else Modifier))
     Barra(
         // Il bordo della barra fa una collina sopra il pannello aperto, e passa da uno all'altro.
-        Modifier.drawWithContent {
-            drawContent()
-            val passo = (size.width - 18.dp.toPx()) / 2
-            val x = 12.dp.toPx() + (dove.value * passo) + (passo - 6.dp.toPx()) / 2
+        // La curva è un'immagine già pronta: disegnarla sfumata a ogni fotogramma blocca alcune schede grafiche.
+        Modifier.drawWithCache {
             val largo = 75.dp.toPx()
-            val y = .5.dp.toPx()
+            val y = 17.dp.toPx()
             val cima = y - 14.5.dp.toPx() * alta.value
             val bordo = Path().apply {
-                moveTo(x - largo, y)
-                cubicTo(x - largo * .48f, y, x - largo * .45f, cima, x, cima)
-                cubicTo(x + largo * .45f, cima, x + largo * .48f, y, x + largo, y)
+                moveTo(0f, y)
+                cubicTo(largo * .52f, y, largo * .55f, cima, largo, cima)
+                cubicTo(largo * 1.45f, cima, largo * 1.48f, y, largo * 2, y)
             }
-            drawPath(Path().apply { addPath(bordo); lineTo(x + largo, 2.dp.toPx()); lineTo(x - largo, 2.dp.toPx()); close() }, c.sfondo)
-            drawPath(
-                bordo, Brush.horizontalGradient(.12f to c.linea, .38f to c.accento, .62f to c.accento, .88f to c.linea, startX = x - largo, endX = x + largo),
-                style = Stroke(2.2.dp.toPx()),
-            )
+            val collina = ImageBitmap(ceil(largo * 2).toInt(), ceil(19.dp.toPx()).toInt())
+            Canvas(collina).apply {
+                drawPath(Path().apply { addPath(bordo); lineTo(largo * 2, y + 1.5.dp.toPx()); lineTo(0f, y + 1.5.dp.toPx()); close() }, Paint().apply { color = c.sfondo })
+                drawPath(bordo, Paint().apply {
+                    style = PaintingStyle.Stroke
+                    strokeWidth = 2.2.dp.toPx()
+                    shader = LinearGradientShader(Offset.Zero, Offset(largo * 2, 0f), listOf(c.linea, c.accento, c.accento, c.linea), listOf(.12f, .38f, .62f, .88f))
+                })
+            }
+            onDrawWithContent {
+                drawContent()
+                val passo = (size.width - 18.dp.toPx()) / 2
+                val x = 12.dp.toPx() + dove.value * passo + (passo - 6.dp.toPx()) / 2
+                drawImage(collina, Offset(round(x - largo), round(.5.dp.toPx() - y)))
+            }
         },
     ) {
         Row(Modifier.weight(1f).padding(horizontal = 6.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
