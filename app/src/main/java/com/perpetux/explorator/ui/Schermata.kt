@@ -182,8 +182,8 @@ fun Schermata(m: Modello, chiediNotifiche: () -> Unit) = CompositionLocalProvide
                     val esce = transition.targetState != EnterExitState.Visible
                     // Mentre esce non risponde: i comandi varrebbero per una selezione che non c'è più.
                     Column(
-                        Modifier.pointerInput(esce) {
-                            if (esce) awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+                        if (!esce) Modifier else Modifier.pointerInput(Unit) {
+                            awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
                         },
                     ) {
                         if (azioni) BarraAzioni(m, p, due) else {
@@ -244,11 +244,11 @@ private fun Divisorio(m: Modello, sposta: (Float) -> Unit) {
 }
 
 @Composable
-fun Barra(contenuto: @Composable RowScope.() -> Unit) {
+fun Barra(mod: Modifier = Modifier, contenuto: @Composable RowScope.() -> Unit) {
     val c = LocalColori.current
-    Column(Modifier.fillMaxWidth().background(c.sfondo)) {
+    Column(mod.fillMaxWidth().background(c.sfondo)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.linea))
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 6.dp), Arrangement.SpaceAround, Alignment.CenterVertically, contenuto)
+        Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(horizontal = 6.dp), Arrangement.SpaceAround, Alignment.CenterVertically, contenuto)
     }
 }
 

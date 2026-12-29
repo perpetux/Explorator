@@ -30,9 +30,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -152,23 +154,37 @@ fun FoglioFonti(m: Modello) {
 
 /** I due pannelli in basso. Toccare l'altro ci passa; toccare quello aperto ne cambia la fonte; trascinarci sopra porta lì i file. */
 @Composable
-fun BarraPannelli(m: Modello) = Barra {
+fun BarraPannelli(m: Modello) {
     val c = LocalColori.current
-    val dove = animateFloatAsState(m.attivo.toFloat(), tween(300, easing = Posa))
-    val mano = m.inMano
-    val piena = animateFloatAsState(if (mano != null) .4f else 1f, tween(200))
-    Row(
-        // La pillola passa da un pannello all'altro sotto i nomi.
-        Modifier.weight(1f).padding(horizontal = 6.dp).height(IntrinsicSize.Min).drawBehind {
-            val passo = (size.width + 6.dp.toPx()) / 2
-            val una = Size(passo - 6.dp.toPx(), size.height)
-            val tondo = CornerRadius(size.height / 2)
-            for (p in m.pannelli) if (mano == null || mano.da === p) drawRoundRect(c.barra, Offset(p.numero * passo, 0f), una, tondo)
-            drawRoundRect(c.accento, Offset(dove.value * passo, 0f), una, tondo, alpha = piena.value)
+    val dove = animateFloatAsState(m.attivo.toFloat(), tween(320, easing = Posa))
+    // Mentre si trascina la collina si abbassa: conta l'altro pannello.
+    val alta = animateFloatAsState(if (m.inMano != null) .35f else 1f, tween(200))
+    // Il posto in cui sale la collina; sotto la barra per incollare non deve vedersi l'elenco.
+    Spacer(Modifier.fillMaxWidth().height(15.dp).then(if (m.appunti != null) Modifier.background(c.sfondo) else Modifier))
+    Barra(
+        // Il bordo della barra fa una collina sopra il pannello aperto, e passa da uno all'altro.
+        Modifier.drawWithContent {
+            drawContent()
+            val passo = (size.width - 18.dp.toPx()) / 2
+            val x = 12.dp.toPx() + (dove.value * passo) + (passo - 6.dp.toPx()) / 2
+            val largo = 75.dp.toPx()
+            val y = .5.dp.toPx()
+            val cima = y - 14.5.dp.toPx() * alta.value
+            val bordo = Path().apply {
+                moveTo(x - largo, y)
+                cubicTo(x - largo * .48f, y, x - largo * .45f, cima, x, cima)
+                cubicTo(x + largo * .45f, cima, x + largo * .48f, y, x + largo, y)
+            }
+            drawPath(Path().apply { addPath(bordo); lineTo(x + largo, 2.dp.toPx()); lineTo(x - largo, 2.dp.toPx()); close() }, c.sfondo)
+            drawPath(
+                bordo, Brush.horizontalGradient(.12f to c.linea, .38f to c.accento, .62f to c.accento, .88f to c.linea, startX = x - largo, endX = x + largo),
+                style = Stroke(2.2.dp.toPx()),
+            )
         },
-        Arrangement.spacedBy(6.dp),
     ) {
-        for (p in m.pannelli) Linguetta(m, p, Modifier.weight(1f).fillMaxHeight())
+        Row(Modifier.weight(1f).padding(horizontal = 6.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
+            for (p in m.pannelli) Linguetta(m, p, Modifier.weight(1f).fillMaxHeight())
+        }
     }
 }
 
@@ -185,7 +201,9 @@ private fun Linguetta(m: Modello, p: Pannello, mod: Modifier) {
     val alza by animateFloatAsState(if (chiama) 1f else 0f, spring(.6f, Spring.StiffnessMediumLow))
     val stretta by animateFloatAsState(if (presa) 1f else 0f, spring(.6f, Spring.StiffnessMedium))
     val fondo by animateColorAsState(if (presa) c.accento else c.barra, tween(140))
-    val colore by animateColorAsState(if (aperta || presa) c.suAccento else c.testo, tween(200))
+    val colore by animateColorAsState(if (presa) c.suAccento else if (aperta) c.testo else c.secondario, tween(200))
+    // Nel pannello aperto il nome cresce e prende il posto dell'icona.
+    val primo by animateFloatAsState(if (aperta) 1f else 0f, spring(.75f, Spring.StiffnessMediumLow))
     val colpo = remember { Animatable(0f) }
     val vita = rememberCoroutineScope()
     val cade = m.volo.let { it != null && it.fine == Fine.CADE && it.dove?.chiave == "linguetta${p.numero}" }
@@ -205,28 +223,29 @@ private fun Linguetta(m: Modello, p: Pannello, mod: Modifier) {
                 translationY = -6.dp.toPx() * alza + (verso.y * .12f).coerceIn(-massimo, massimo) * tende
                 scaleX = 1 + .03f * alza + .04f * stretta + .08f * colpo.value
                 scaleY = 1 + .06f * alza + .08f * stretta + .16f * colpo.value
-            }.cede(tocco, MEDIA).heightIn(min = 50.dp).clip(CircleShape)
+            }.cede(tocco, MEDIA).heightIn(min = 54.dp).clip(CircleShape)
                 .drawBehind { if (chiama || alza > .01f) drawRect(fondo) }
                 // Non Role.Tab: a una scheda già scelta il lettore di schermo toglie il tocco, che qui cambia la fonte.
                 .selectable(aperta, tocco, LocalIndication.current, role = Role.Button) { if (!aperta) m.attivo = p.numero else if (cartella != null) m.scegliFonte = p }
-                .padding(start = 16.dp, end = 12.dp),
-            Arrangement.spacedBy(9.dp), Alignment.CenterVertically,
+                .padding(horizontal = 12.dp),
+            Arrangement.Center, Alignment.CenterVertically,
         ) {
-            AnimatedContent(
+            val icona = (1 - primo).coerceIn(0f, 1f)
+            if (icona > .01f) AnimatedContent(
                 if (cartella != null && m.arrivati == cartella) Icone.spunta else if (fonte == null) Icone.fonti else fonte.icona,
                 transitionSpec = { (scaleIn(spring(.5f, Spring.StiffnessMedium), .4f) + fadeIn(tween(100))) togetherWith fadeOut(tween(90)) },
-            ) { Icon(it, null, Modifier.size(21.dp), tint = colore) }
-            Column(Modifier.weight(1f)) {
+            ) { Icon(it, null, Modifier.padding(end = 10.dp * icona).size(23.dp * icona).graphicsLayer { alpha = icona }, tint = colore) }
+            Column(Modifier.weight(1f, fill = false), horizontalAlignment = if (aperta) Alignment.CenterHorizontally else Alignment.Start) {
                 Text(
                     if (cartella == null) stringResource(R.string.sorgenti) else if (inFonte) fonte!!.nome else m.nome(cartella),
-                    color = colore, fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
+                    color = colore, fontSize = (15 + 2.5f * primo).sp, lineHeight = 20.sp, fontWeight = if (aperta) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
                 )
                 // Nella radice di una fonte basta il suo nome.
                 if (fonte != null && !inFonte) Text(
-                    fonte.nome, color = if (aperta || presa) colore else c.secondario, fontSize = 11.5.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fonte.nome, color = if (presa) colore else c.secondario, fontSize = 12.5.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (aperta && cartella != null) Icon(Icone.giuPiccolo, null, Modifier.size(18.dp).semantics { contentDescription = cambia }, tint = colore)
+            if (aperta && cartella != null) Icon(Icone.giuPiccolo, null, Modifier.padding(start = 6.dp).size(18.dp).semantics { contentDescription = cambia }, tint = colore)
         }
     }
 }

@@ -260,7 +260,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
         val tutte = mete()
         val linguetta = tutte.firstOrNull { it.chiave == "linguetta${1 - t.da.numero}" }
         // Le cartelle passano sotto la barra: lì contano solo le linguette.
-        val sotto = tutte.filter { dove in it.posto && !(linguetta != null && it.chiave is Pair<*, *> && dove.y > linguetta.posto.top - 8 * dp) }
+        val sotto = tutte.filter { dove in it.posto && !(linguetta != null && it.chiave is Pair<*, *> && dove.y > linguetta.posto.top - 14 * dp) }
             .minByOrNull { it.posto.width * it.posto.height }
         calamita = linguetta?.posto
         val prima = presa
