@@ -117,7 +117,14 @@ try:
     sh('input keyevent 4; input keyevent 4')
     # MP3: un brano solo, poi un elenco intero nella sua cartella
     def tocca_menu(contiene, voce):
-        x = next(t for t, _, _ in nodi() if contiene in t)
+        # Il foglio può essere ancora quello di prima, che si sta chiudendo.
+        for _ in range(20):
+            x = next((t for t, _, _ in nodi() if contiene in t), None)
+            if x:
+                break
+            time.sleep(1)
+        else:
+            raise SystemExit(f'NO  non trovo "{contiene}"')
         tocca(x)
         tocca(voce)
     def guarda_mp3(nome, file, secondi, titolo):
