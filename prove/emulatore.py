@@ -529,6 +529,8 @@ sh('wm user-rotation lock 0')
 time.sleep(3)
 
 # In italiano: le etichette devono starci
+LUNGO = 'cartella-dal-nome-lungo-1.3.0'
+sh(f'mkdir -p {R}/arrivo/{LUNGO}')
 sh(f'cmd locale set-app-locales {PKG} --locales it-IT')
 time.sleep(3)
 sh(f'am start -n {PKG}/.MainActivity')
@@ -564,6 +566,23 @@ film.wait()
 time.sleep(1)
 adb('pull', '/sdcard/film2.mp4', f'{FOTO}/film-secondo-giro.mp4')
 sh('rm /sdcard/film2.mp4; settings put global animator_duration_scale 0')
+
+# Da un pannello all'altro con un nome lungo: le lettere non devono cambiare mentre la linguetta cresce
+sh('settings put global animator_duration_scale 1; input keyevent 4')
+time.sleep(1)
+try:
+    tocca(LUNGO)
+    y = max(centro(b)[1] for x, d, b in nodi() if LUNGO in (x, d) or '…' in x)
+    film = subprocess.Popen(['adb', 'shell', 'screenrecord --size 540x1200 --bit-rate 6000000 --time-limit 9 /sdcard/film3.mp4'])
+    time.sleep(1)
+    for x in (270, 810, 270, 810):
+        sh(f'input tap {x} {y}')
+        time.sleep(1.2)
+    film.wait()
+    adb('pull', '/sdcard/film3.mp4', f'{FOTO}/film-nomi.mp4')
+except (Exception, SystemExit) as e:
+    print('AVVISO nome lungo non filmato:', e)
+sh('rm -f /sdcard/film3.mp4; settings put global animator_duration_scale 0')
 
 # Icona nella schermata iniziale e nell'elenco delle app, chiaro e scuro
 for tema in ('no', 'yes'):

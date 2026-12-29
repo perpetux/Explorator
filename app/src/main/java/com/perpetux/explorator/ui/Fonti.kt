@@ -1,13 +1,5 @@
 package com.perpetux.explorator.ui
 
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.platform.LocalDensity
-import com.perpetux.explorator.Acqua
-import com.perpetux.explorator.Mano
-import com.perpetux.explorator.Trascinamento
-import com.perpetux.explorator.Volo
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -32,10 +24,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -45,27 +40,37 @@ import androidx.compose.ui.graphics.LinearGradientShader
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.perpetux.explorator.Acqua
 import com.perpetux.explorator.Fine
 import com.perpetux.explorator.Luogo
+import com.perpetux.explorator.Mano
 import com.perpetux.explorator.Modello
 import com.perpetux.explorator.Pannello
 import com.perpetux.explorator.R
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.perpetux.explorator.Trascinamento
+import com.perpetux.explorator.Volo
 import kotlin.math.ceil
 import kotlin.math.round
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Tutte le fonti per gruppi: nel foglio e nella pagina di un pannello ancora vuoto. */
 @Composable
@@ -309,8 +314,20 @@ private fun Linguetta(m: Modello, p: Pannello, mod: Modifier) {
     }
     val cambia = stringResource(R.string.cambia_fonte)
     val tocco = remember { MutableInteractionSource() }
+    // Il nome si taglia una volta sola, nella misura del pannello aperto (la più stretta): tagliato
+    // mentre cresce cambierebbe lettere a ogni fotogramma.
+    var larga by remember { mutableIntStateOf(0) }
+    val misura = rememberTextMeasurer()
+    val stile = LocalTextStyle.current
+    val densita = LocalDensity.current
+    val nome = if (cartella == null) stringResource(R.string.sorgenti) else if (inFonte) fonte!!.nome else m.nome(cartella)
+    val corto = remember(nome, larga, stile, densita) {
+        val posto = larga - with(densita) { 49.dp.toPx() }
+        val grande = stile.merge(TextStyle(fontSize = 17.5.sp, fontWeight = FontWeight.ExtraBold))
+        if (larga == 0) nome else accorcia(nome) { misura.measure(it, grande, softWrap = false, maxLines = 1).size.width <= posto }
+    }
     // La posizione si misura sul contenitore, che resta fermo.
-    Box(mod.destinazione(m, "linguetta${p.numero}", cartella), propagateMinConstraints = true) {
+    Box(mod.onSizeChanged { larga = it.width }.destinazione(m, "linguetta${p.numero}", cartella), propagateMinConstraints = true) {
         Row(
             Modifier.graphicsLayer {
                 val tende = maxOf(if (chiama) m.tiro.forza else 0f, stretta)
@@ -331,19 +348,42 @@ private fun Linguetta(m: Modello, p: Pannello, mod: Modifier) {
                 if (cartella != null && m.arrivati == cartella) Icone.spunta else if (fonte == null) Icone.fonti else fonte.icona,
                 transitionSpec = { (scaleIn(spring(.5f, Spring.StiffnessMedium), .4f) + fadeIn(tween(100))) togetherWith fadeOut(tween(90)) },
             ) { Icon(it, null, Modifier.padding(end = 10.dp * icona).size(23.dp * icona).graphicsLayer { alpha = icona }, tint = colore) }
-            Column(Modifier.weight(1f, fill = false), horizontalAlignment = if (aperta) Alignment.CenterHorizontally else Alignment.Start) {
+            Column(Modifier.weight(1f, fill = false), horizontalAlignment = BiasAlignment.Horizontal(primo - 1)) {
                 Text(
-                    if (cartella == null) stringResource(R.string.sorgenti) else if (inFonte) fonte!!.nome else m.nome(cartella),
-                    color = colore, fontSize = (15 + 2.5f * primo).sp, lineHeight = 20.sp, fontWeight = if (aperta) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
+                    corto, if (corto == nome) Modifier else Modifier.semantics { contentDescription = nome },
+                    color = colore, fontSize = (15 + 2.5f * primo).sp, lineHeight = 20.sp, fontWeight = if (aperta) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    maxLines = 1, softWrap = false, overflow = if (larga == 0) TextOverflow.MiddleEllipsis else TextOverflow.Visible,
                 )
                 // Nella radice di una fonte basta il suo nome.
                 if (fonte != null && !inFonte) Text(
                     fonte.nome, color = c.secondario, fontSize = 12.5.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (aperta && cartella != null) Icon(Icone.giuPiccolo, null, Modifier.padding(start = 6.dp).size(18.dp).semantics { contentDescription = cambia }, tint = colore)
+            val freccia = primo.coerceIn(0f, 1f)
+            if (freccia > .01f && cartella != null) Icon(
+                Icone.giuPiccolo, null,
+                Modifier.padding(start = 6.dp * freccia).size(18.dp * freccia).graphicsLayer { alpha = freccia }.then(if (aperta) Modifier.semantics { contentDescription = cambia } else Modifier),
+                tint = colore,
+            )
         }
     }
+}
+
+/** Toglie lettere dal mezzo finché il nome [entra]: l'inizio e la fine (versione, estensione) restano. */
+internal fun accorcia(nome: String, entra: (String) -> Boolean): String {
+    if (nome.length < 4 || entra(nome)) return nome
+    fun taglio(quante: Int): String {
+        var a = (quante + 1) / 2
+        var b = nome.length - quante / 2
+        // Mai a metà di un'emoji.
+        if (a > 0 && nome[a - 1].isHighSurrogate()) a--
+        if (b < nome.length && nome[b].isLowSurrogate()) b++
+        return nome.substring(0, a).trimEnd() + "…" + nome.substring(b).trimStart()
+    }
+    var va = 2
+    var no = nome.length
+    while (no - va > 1) { val x = (va + no) / 2; if (entra(taglio(x))) va = x else no = x }
+    return taglio(va)
 }
 
 /** Nei pannelli affiancati la fonte si cambia dalla testata di ciascuno. */
