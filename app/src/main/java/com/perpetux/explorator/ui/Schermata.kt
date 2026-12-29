@@ -45,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -273,21 +274,25 @@ fun Barra(mod: Modifier = Modifier, sotto: DrawScope.() -> Unit = {}, contenuto:
     }
 }
 
-/** Il lavoro in corso. Uno abbastanza lungo da essere stato visto finisce con la spunta. */
+/** Il lavoro in corso, se dura abbastanza da leggerlo; alla fine la spunta. */
 @Composable
 fun Trasferimento(m: Modello) {
     val lavori by m.coda.lavori.collectAsState()
     val primo = lavori.firstOrNull()
     var ultimo by remember { mutableStateOf<Lavoro?>(null) }
-    LaunchedEffect(primo) {
+    var vista by remember { mutableStateOf(false) }
+    LaunchedEffect(primo == null) {
         if (primo != null) {
             delay(400)
-            ultimo = primo
-        } else if (ultimo != null) {
+            vista = true
+        } else {
             if (ultimo?.riuscito == true) delay(650)
+            vista = false
             ultimo = null
         }
     }
+    if (!vista) return
+    if (primo != null) SideEffect { ultimo = primo }
     val l = primo ?: ultimo?.takeIf { it.riuscito } ?: return
     key(l) { SchedaLavoro(m, l, lavori.size, primo == null) }
 }
