@@ -144,7 +144,11 @@ class Modello(app: Application) : AndroidViewModel(app) {
     val messaggi = MutableSharedFlow<Avviso>(extraBufferCapacity = 8)
 
     val pannelli = listOf(Pannello(0), Pannello(1))
-    var attivo by mutableIntStateOf(0)
+    private var ilAttivo by mutableIntStateOf(pref.getInt("attivo", 0).coerceIn(0, 1))
+    /** Pannello che si sta guardando: si ritrova anche se Android chiude l'app. */
+    var attivo: Int
+        get() = ilAttivo
+        set(n) { if (n != ilAttivo) { ilAttivo = n; pref.edit().putInt("attivo", n).apply() } }
     var luoghi by mutableStateOf<List<Luogo>>(emptyList())
     /** Canali e gruppi di Telegram, nell'ordine di Telegram; [chatRecenti] parte dalle ultime aperte. */
     var chat by mutableStateOf<List<Luogo>>(emptyList())
