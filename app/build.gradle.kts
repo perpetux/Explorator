@@ -14,6 +14,8 @@ android {
         targetSdk = 35
         versionCode = (findProperty("numeroBuild") as String?)?.toIntOrNull() ?: 1
         versionName = findProperty("versione") as String
+        // Build di un ramo prova/...: si aggiorna anche dalla pre-release "prova".
+        buildConfigField("boolean", "DI_PROVA", (findProperty("diProva") == "true").toString())
     }
     buildTypes {
         release {

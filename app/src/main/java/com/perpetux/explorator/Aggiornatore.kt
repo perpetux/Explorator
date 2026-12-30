@@ -47,7 +47,7 @@ class Aggiornatore(private val contesto: Context, private val ambito: CoroutineS
         if (chiesto) esito = null
         ambito.launch {
             try {
-                val n = Aggiornamento.cerca()
+                val n = Aggiornamento.cerca(contesto)
                 if (n != nuova) { nuova = n; pronto = null }
                 esito = if (chiesto && n == null) Esito.AGGIORNATA else null
             } catch (e: CancellationException) {

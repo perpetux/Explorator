@@ -28,8 +28,26 @@ object Aggiornamento {
         if (responseCode != 200) throw IOException("$responseCode")
     }
 
-    suspend fun cerca(): Nuova? = withContext(Dispatchers.IO) {
-        val r = JSONObject(apri("https://api.github.com/repos/$REPO/releases/tags/ultima").inputStream.bufferedReader().use { it.readText() })
+    /**
+     * Le build di main stanno in "ultima", quelle dei rami di prova in "prova". Chi ha installato una build di prova
+     * continua a riceverle anche dopo essere passato a una di main: vince la più nuova delle due.
+     */
+    suspend fun cerca(c: Context): Nuova? {
+        val memoria = c.getSharedPreferences("aggiornamento", Context.MODE_PRIVATE)
+        if (BuildConfig.DI_PROVA) memoria.edit().putBoolean("prova", true).apply()
+        val ultima = runCatching { leggi("ultima") }
+        currentCoroutineContext().ensureActive()
+        if (!memoria.getBoolean("prova", false)) return ultima.getOrThrow()
+        val prova = runCatching { leggi("prova") }
+        currentCoroutineContext().ensureActive()
+        if (ultima.isFailure && prova.isFailure) ultima.getOrThrow()
+        return piuNuova(ultima.getOrNull(), prova.getOrNull())
+    }
+
+    internal fun piuNuova(a: Nuova?, b: Nuova?) = listOfNotNull(a, b).maxByOrNull { it.build }
+
+    private suspend fun leggi(quale: String): Nuova? = withContext(Dispatchers.IO) {
+        val r = JSONObject(apri("https://api.github.com/repos/$REPO/releases/tags/$quale").inputStream.bufferedReader().use { it.readText() })
         val file = r.getJSONArray("assets")
         for (i in 0 until file.length()) {
             val f = file.getJSONObject(i)

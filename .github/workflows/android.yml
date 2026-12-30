@@ -1,7 +1,7 @@
 name: Android
 
 # A ogni push su main: test, APK e prova su emulatore. L'APK va nella pre-release "ultima".
-# Un ramo prova/... esegue le stesse prove senza pubblicare.
+# Un ramo prova/... fa lo stesso nella pre-release "prova", che cercano solo le build di prova.
 # Firma: segreti ANDROID_KEYSTORE_B64 e ANDROID_KEYSTORE_PASSWORD; senza, chiave di prova usa e getta.
 on:
   push:
@@ -53,7 +53,7 @@ jobs:
           exit 1
 
       - name: Test e APK
-        run: gradle --no-daemon testDebugUnitTest assembleRelease :app:assembleProva -PnumeroBuild=${{ github.run_number }}
+        run: gradle --no-daemon testDebugUnitTest assembleRelease :app:assembleProva -PnumeroBuild=${{ github.run_number }} -PdiProva=${{ github.ref != 'refs/heads/main' }}
 
       - name: Firma
         env:
@@ -121,3 +121,14 @@ jobs:
           gh release delete ultima --cleanup-tag -y || true
           gh release create ultima "$APK" --prerelease --target "$GITHUB_SHA" \
             --title "Ultima build (${GITHUB_RUN_NUMBER})" --notes "Commit ${GITHUB_SHA::7}, ${FIRMA}."
+
+      # Solo se le prove sono passate e con la chiave definitiva: con un'altra firma Android non aggiorna.
+      - name: Build di prova
+        if: startsWith(github.ref, 'refs/heads/prova/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ "$FIRMA" = "chiave definitiva" ] || exit 0
+          gh release delete prova --cleanup-tag -y || true
+          gh release create prova "$APK" --prerelease --target "$GITHUB_SHA" \
+            --title "Build di prova (${GITHUB_RUN_NUMBER})" --notes "Commit ${GITHUB_SHA::7}, ${GITHUB_REF_NAME}. Non definitiva."
