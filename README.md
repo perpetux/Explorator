@@ -23,7 +23,15 @@ Planned: FTP/SFTP, SMB, WebDAV, archives.
 
 ## Download
 
-[Latest build](https://github.com/perpetux/Explorator/releases/tag/ultima) (Android 8.0 or later, arm64)
+[Latest build](https://github.com/perpetux/Explorator/releases/tag/ultima) (Android 8.0 or later, arm64) · [Website](https://perpetux.it/explorator)
+
+## Other apps
+
+[Sintonia](https://github.com/perpetux/Sintonia) (podcasts, radio, audiobooks, music) · [Memento](https://github.com/perpetux/Memento) (notes, passwords, due dates) · [Imago](https://github.com/perpetux/Imago) (QR, barcodes, NFC)
+
+## Support the project
+
+Explorator is free and will stay free. If you want to help, you can buy me a coffee on [Ko-fi](https://ko-fi.com/perpetux). Nothing is unlocked by paying.
 
 ## Build
 
